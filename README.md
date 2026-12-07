@@ -1,8 +1,20 @@
 # Public job boards
 
-A list of about 9,700 company job boards that anyone can read, and a small program that reads them. It checks every company on the list at once and shows you the roles that match your search.
+A list of about 9,700 company job boards that anyone can read, and a small program that reads them. It checks every company on the list at once and shows you the roles that match your search. Finding the jobs shouldn't be hard work.
 
 Many companies post their roles on one of six systems: Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee or Personio. Each of these offers a public feed with no login, so a program can read it. The list says which company uses which system.
+
+![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg) Every Monday at 06:17 UTC the boards are briefly checked via the the `smoke.yml` workflow.
+
+If this action fails (goes Red) it could be: either the company doesn't exist or has moved their jobs, or the board itself has had a change. The smoke test here, is more to show that the Board did respond "this week".
+
+Is this the most elegant approach? No. 
+Does it work. Yes.
+
+The simplest way to get started is to download this repo as a zip file and hand it over to the AI you are already using. You will need a subscription that includes a code execution environment and enable/allow network egress. If you do not know what this, your AI ought to be able to help guide you.
+
+This can be a starting point for your own job hunt agent where the bulk of the work is done by the machine without using tokens.
+
 
 ## Use it
 
