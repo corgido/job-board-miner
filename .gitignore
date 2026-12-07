@@ -1,0 +1,3 @@
+.cache/
+seen.txt
+__pycache__/
