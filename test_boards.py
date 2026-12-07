@@ -86,6 +86,20 @@ class ReaderTest(unittest.TestCase):
         self.assertIn("FAILED  lever/gone", out.getvalue())
         self.assertEqual(code, 1)
 
+    def test_smoke_names_the_board_for_any_error_and_goes_on(self):
+        boards = os.path.join(self.dir, "boards.csv")
+        with open(boards, "w", encoding="utf-8") as f:
+            f.write("company,system,slug,listings,checked\nOdd,ashby,odd,12,2026-12\nGood,greenhouse,good,12,2026-12\n")
+        def broken(slug):
+            raise IndexError("list index out of range")
+        self.answers = {"boards/good/jobs": {"jobs": [{"id": 1, "title": "FDE", "absolute_url": "u", "location": {"name": "Berlin"}}]}}
+        out = io.StringIO()
+        with mock.patch.dict(self.b.READERS, {"ashby": broken}), contextlib.redirect_stdout(out):
+            code = self.b.main(["--boards", boards, "smoke"])
+        self.assertIn("FAILED  ashby/odd: IndexError: list index out of range", out.getvalue())
+        self.assertIn("ok      greenhouse/good", out.getvalue())
+        self.assertEqual(code, 1)
+
     def test_filters(self):
         r = {"title": "Senior Solutions Engineer", "places": ["Berlin, Germany"], "workplace": "hybrid"}
         self.assertTrue(self.b.matches(r, title="solutions engineer", place="germany"))

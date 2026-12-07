@@ -549,10 +549,9 @@ def cmd_smoke(a):
             continue
         if n >= 10 and n < int(chosen.get(b["system"], {}).get("listings") or 10 ** 9):
             chosen[b["system"]] = dict(b, listings=n)
-    largest = chosen
     failed = 0
     for system in SYSTEMS:
-        b = largest.get(system)
+        b = chosen.get(system)
         if not b:
             print(f"none    {system}: no board of this system in the list")
             continue
@@ -562,9 +561,10 @@ def cmd_smoke(a):
             if not whole:
                 raise BoardError("no role came back with an id, a title and an address")
             print(f"ok      {system}/{b['slug']}: {len(roles)} roles, {len(whole)} whole")
-        except (BoardError, KeyError, TypeError, AttributeError, ET.ParseError) as e:
+        except Exception as e:   # any error: name the board and go on to the next system
             failed += 1
-            print(f"FAILED  {system}/{b['slug']}: {str(e)[:120]}")
+            kind = "" if isinstance(e, BoardError) else type(e).__name__ + ": "
+            print(f"FAILED  {system}/{b['slug']}: {kind}{str(e)[:120]}")
     return 1 if failed else 0
 
 
