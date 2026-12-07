@@ -1,0 +1,26 @@
+name: smoke
+
+on:
+  push:
+  workflow_dispatch:        # a "Run workflow" button on the Actions tab
+  schedule:
+    - cron: "17 6 * * 1"    # every Monday at 06:17 UTC, so the badge says whether the feeds still work
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BOARDS_READER_NAME: public-boards-reader-ci/1.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests (no network)
+        run: python3 -m unittest -v
+      - name: Smoke test (one small board of each system, live)
+        run: python3 boards.py smoke
