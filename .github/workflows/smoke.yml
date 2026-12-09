@@ -4,7 +4,7 @@ on:
   push:
   workflow_dispatch:        # a "Run workflow" button on the Actions tab
   schedule:
-    - cron: "17 6 * * 1"    # every Monday at 06:17 UTC, so the badge says whether the feeds still work
+    - cron: "17 6 * * *"    # every day at 06:17 UTC, so the badge says whether the feeds still work
 
 permissions:
   contents: read

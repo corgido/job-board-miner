@@ -158,6 +158,104 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
+class CheckTest(unittest.TestCase):
+    """`refresh` reads every row, records what each board did, and keeps the boards that do not answer."""
+
+    HEADER = "company,system,slug,listings,checked,status,fails\n"
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "boards.csv")
+        self.report = os.path.join(self.dir, "report.md")
+        self.answers = {}
+        patcher = mock.patch.object(boards, "fetch", side_effect=lambda url, retries=2: self.answer(url))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def answer(self, url):
+        for part, body in self.answers.items():
+            if part in url:
+                if isinstance(body, Exception):
+                    raise body
+                return json.dumps(body).encode()
+        raise boards.BoardError(f"HTTP 404 for {url}")
+
+    def write(self, rows):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write(self.HEADER + "".join(r + "\n" for r in rows))
+
+    def run_check(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            code = boards.main(["--boards", self.path, "refresh", "--light", "--report", self.report])
+        return code, {r["slug"]: r for r in boards.load_boards(self.path, everything=True)}
+
+    def job(self, n=1):
+        return {"jobs": [{"id": str(i), "title": "FDE", "jobUrl": "u"} for i in range(n)]}
+
+    def test_each_row_gets_a_status_and_none_is_dropped(self):
+        self.write(["Up,ashby,up,1,2026-11,ok,0", "Quiet,ashby,quiet,4,2026-11,ok,0", "Gone,ashby,gone,9,2026-11,,",
+                    "Odd,ashby,odd,2,2026-11,ok,0"])
+        self.answers = {"job-board/up": self.job(3), "job-board/quiet": {"jobs": []}, "job-board/odd": {"jobs": [{}]}}
+        code, rows = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual((rows["up"]["status"], rows["up"]["listings"], rows["up"]["fails"]), ("ok", "3", "0"))
+        self.assertNotEqual(rows["up"]["checked"], "2026-11")
+        self.assertEqual(rows["quiet"]["status"], "empty")
+        self.assertEqual((rows["gone"]["status"], rows["gone"]["fails"], rows["gone"]["checked"]), ("failed", "1", "2026-11"))
+        self.assertEqual(rows["odd"]["status"], "failed")
+        report = read(self.report)
+        self.assertIn("ashby/gone", report)
+        self.assertIn("Unreadable answers", report)
+        self.assertIn("ashby/odd", report)
+
+    def test_a_board_silent_for_four_checks_is_unreachable_and_find_skips_it(self):
+        self.write(["Gone,ashby,gone,9,2026-11,failed,3", "Up,ashby,up,1,2026-11,ok,0"])
+        self.answers = {"job-board/up": self.job()}
+        code, rows = self.run_check()
+        self.assertEqual((rows["gone"]["status"], rows["gone"]["fails"]), ("unreachable", "4"))
+        self.assertIn("Now unreachable", read(self.report))
+        self.assertEqual([b["slug"] for b in boards.load_boards(self.path)], ["up"])
+        code, rows = self.run_check()   # still asked every week, and it may come back
+        self.assertEqual(rows["gone"]["fails"], "5")
+        self.answers["job-board/gone"] = self.job(2)
+        code, rows = self.run_check()
+        self.assertEqual((rows["gone"]["status"], rows["gone"]["fails"], rows["gone"]["listings"]), ("ok", "0", "2"))
+        self.assertIn("Answering again", read(self.report))
+
+    def test_when_a_whole_system_fails_its_rows_stay_and_the_run_fails(self):
+        self.write([f"C{i},ashby,a{i},5,2026-11,ok,0" for i in range(25)] +
+                   [f"G{i},greenhouse,g{i},5,2026-11,ok,0" for i in range(25)])
+        # greenhouse answers, ashby answers nothing at all
+        self.answers = {"greenhouse.io/v1/boards/": {"jobs": [{"id": 1, "title": "FDE", "absolute_url": "u"}]}}
+        code, rows = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertEqual({(r["status"], r["fails"]) for s, r in rows.items() if s.startswith("a")}, {("ok", "0")})
+        self.assertEqual({r["status"] for s, r in rows.items() if s.startswith("g")}, {"ok"})
+        self.assertIn("ashby **unhealthy**", read(self.report))
+
+    def test_a_board_not_asked_because_the_host_refused_keeps_its_row(self):
+        self.write(["Up,ashby,up,1,2026-11,ok,0", "Skip,ashby,skip,7,2026-11,ok,0"])
+        self.answers = {"job-board/up": self.job(), "job-board/skip": boards.Skipped("not asked")}
+        code, rows = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertEqual((rows["skip"]["status"], rows["skip"]["fails"], rows["skip"]["listings"]), ("ok", "0", "7"))
+
+    def test_light_reads_greenhouse_without_the_texts(self):
+        self.write(["G,greenhouse,g,1,2026-11,ok,0"])
+        asked = []
+        self.answers = {"greenhouse.io/v1/boards/g/jobs": {"jobs": [{"id": 1, "title": "FDE", "absolute_url": "u"}]}}
+        boards.fetch.side_effect = lambda url, retries=2: asked.append(url) or self.answer(url)
+        self.run_check()
+        self.assertEqual(asked, ["https://boards-api.greenhouse.io/v1/boards/g/jobs"])
+
+    def test_a_probed_board_lands_in_the_right_columns(self):
+        self.write(["Up,ashby,up,1,2026-11,ok,0"])
+        boards.add_board("New", "lever", "new", 3, self.path)
+        new = boards.load_boards(self.path)[-1]
+        self.assertEqual((new["slug"], new["listings"], new["status"], new["fails"]), ("new", "3", "ok", "0"))
+
+
 class PoliteTest(unittest.TestCase):
     """The reader keeps to the manners that keep the feeds open: it waits when asked, and stops after two refusals."""
 
@@ -202,8 +300,12 @@ class ListTest(unittest.TestCase):
     def test_the_list_is_well_formed(self):
         with open(os.path.join(HERE, "boards.csv"), newline="", encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
-        self.assertEqual(list(rows[0]), ["company", "system", "slug", "listings", "checked"])
+        self.assertEqual(list(rows[0]), boards.FIELDS)
+        self.assertTrue(all(None not in r and None not in r.values() for r in rows), "a row has too many or too few cells")
         self.assertTrue(all(r["system"] in boards.SYSTEMS and r["slug"] for r in rows))
+        self.assertTrue(all(r["status"] in boards.STATUSES + ("",) for r in rows))
+        self.assertTrue(all(r["fails"] == "" or r["fails"].isdigit() for r in rows))
+        self.assertTrue(all(r["listings"].isdigit() for r in rows))
         keys = [(r["system"], r["slug"].lower()) for r in rows]
         self.assertEqual(len(keys), len(set(keys)), "a board is listed twice")
 

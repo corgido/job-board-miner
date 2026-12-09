@@ -1,0 +1,49 @@
+name: boards
+
+# Every Monday, read every board in boards.csv once, live, and commit what each one did: its count, the day it last
+# answered, and its status (ok, empty, failed, unreachable). A board that does not answer is kept and asked again
+# next week; after four silent weeks in a row it is marked unreachable, for a person to look into.
+#
+# The run goes red only when a whole system looks broken (fewer than 80% of its good boards answer) or a host
+# refused us. Single boards failing is normal at this size and goes in the report, not the badge.
+
+on:
+  workflow_dispatch:        # a "Run workflow" button on the Actions tab
+  schedule:
+    - cron: "41 3 * * 1"    # every Monday at 03:41 UTC
+
+permissions:
+  contents: write           # to commit boards.csv
+
+concurrency:
+  group: boards-check       # never two full reads at once
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180    # about an hour at the polite pace; Greenhouse alone holds ~4,200 boards
+    env:
+      BOARDS_READER_NAME: public-boards-reader-ci/1.0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Unit tests (no network)
+        run: python3 -m unittest
+      - name: Read every board, live
+        run: python3 boards.py refresh --light --workers 12 --report report.md
+      - name: Report
+        if: ${{ !cancelled() && hashFiles('report.md') != '' }}
+        run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the statuses
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --quiet -- boards.csv && { echo "boards.csv unchanged"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add boards.csv
+          git commit -m "Weekly board check $(date -u +%F)" -m "$(sed -n 2p report.md 2>/dev/null)"
+          git pull --rebase
+          git push

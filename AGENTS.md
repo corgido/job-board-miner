@@ -8,7 +8,7 @@ You have been given a list of about 9,700 company job boards and a small reader 
 
 | File | What it is |
 |---|---|
-| `boards.csv` | One row for each board: company, system, slug, listings, checked. About 9,700 rows. **Never read it whole.** |
+| `boards.csv` | One row for each board: company, system, slug, listings, checked, status, fails. About 9,700 rows. **Never read it whole.** |
 | `boards.py` | The reader. Python 3.9+, standard library only. `python3 boards.py --help` |
 | `seen.txt` | Made by `find --new`. The ids already shown, so the next run shows only what is new |
 | `.cache/` | Each board's last read. A board read in the last 20 hours is not asked again |
@@ -73,7 +73,8 @@ The list was built by brute force: a public web crawl index named the slugs, and
 3. **Probe by careers page.** `python3 boards.py probe --page https://acme.example/careers --add` reads that one page and picks out the board it links to or embeds. Use it when the slug is not the name. Read only a public page with no login or bot check.
 4. **If neither finds it,** the company uses another system, such as Workday, Join, Softgarden, d.vinci or its own. The reader cannot read those yet. Tell the person, and give them the careers page to check by hand.
 5. **Check the readers before you rely on them.** `python3 boards.py smoke` reads one small board of each system, live. A system that changed its feed shows as FAILED, where the tests, which run on canned answers, still pass.
-6. **Refresh now and then.** `python3 boards.py refresh` reads every board and writes today's counts. `--prune` drops boards that no longer answer. It takes about an hour, at the polite pace. Run it monthly, not daily.
+6. **Do not refresh by hand.** A workflow reads every board each Monday and commits each one's `status`: `ok`, `empty`, `failed` (no answer this week, asked again) or `unreachable` (no answer four weeks in a row). `checked` is the day a board last answered. `find` skips unreachable boards. `python3 boards.py refresh` does the same read by hand. It takes about an hour at the polite pace.
+7. **Unreachable boards are for research, not deletion.** `grep ",unreachable," boards.csv` lists them. For each one, find out whether the company still exists and where it posts now: probe it again by name or careers page. A board that answers again goes back to `ok` by itself.
 
 To add a whole system, write one reader function in `boards.py` that returns the same shape as the others, and add it to `READERS`. Check the system's terms first. It must be public, need no login and have no bot check.
 

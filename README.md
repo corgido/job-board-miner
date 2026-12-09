@@ -4,9 +4,19 @@ A list of about 9,700 company job boards that anyone can read, and a small progr
 
 Many companies post their roles on one of six systems: Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee or Personio. Each of these offers a public feed with no login, so a program can read it. The list says which company uses which system.
 
-![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg) Every Monday at 06:17 UTC the boards are briefly checked via the the `smoke.yml` workflow.
+![boards](https://github.com/corgido/job-board-miner/actions/workflows/boards.yml/badge.svg) ![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg)
 
-If this action fails (goes Red) it could be: either the company doesn't exist or has moved their jobs, or the board itself has had a change. The smoke test here, is more to show that the Board did respond "this week".
+Every Monday the `boards.yml` workflow reads every board on the list, live, and commits what each one did to `boards.csv`. Each row then says:
+
+- `listings` and `checked`: how many roles the board had, and the day it last answered.
+- `status`: `ok` (it answered with roles), `empty` (it answered with none), `failed` (it did not answer this week and will be asked again) or `unreachable` (it has not answered for four weeks in a row).
+- `fails`: how many weeks in a row it has not answered.
+
+No board is taken off the list for failing. An `unreachable` board is still asked every week and comes back if it answers. `find` skips it, so you don't spend requests on it. To list the boards that need someone to look into them (has the company closed, or moved its jobs?), run `grep ",unreachable," boards.csv`. Each run's report is on its page in the Actions tab.
+
+The `boards` badge goes red only when a whole system looks broken (fewer than 80% of its good boards answered) or a host refused us. Then that system's rows are left as they were, so one bad week can't mark thousands of boards as failed. With 9,700 boards, a few always fail in any week. Those go in the report, not the badge.
+
+The `smoke` badge runs on every push and Daily at 06:17 UTC: the unit tests, a check that every row of `boards.csv` is well formed, and one small board of each system read live.
 
 Is this the most elegant approach? No. 
 Does it work. Yes.
@@ -32,7 +42,7 @@ The first run reads every board, which takes a while. Later runs that day come f
 - `show <id>` prints one role in full, by the id at the end of its line.
 - `probe "Company Name"` finds the board of a company that is not on the list. `--add` adds it.
 - `probe --page <careers page>` finds it from the company's careers page instead.
-- `refresh` reads every board again and updates the list. Run it once a month.
+- `refresh` reads every board again and writes each one's count and status to the list. The weekly workflow does this for you. `--report report.md` writes a summary, `--light` skips the long texts where it can, and `--prune` drops the boards that did not answer.
 - `smoke` reads one small board of each system, live, and says whether each still answers in the usual shape. Run it before you rely on a new copy.
 
 ## With an AI agent
