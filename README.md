@@ -14,6 +14,8 @@ This can be the start of your own job-hunt agent. The program does the heavy wor
 
 Ask your agent to save your search as a small script, built from the existing commands. Then you can run it yourself every morning, even on a day with no AI usage left: one command, and only the new roles that match.
 
+A cloud workspace may forget everything between sessions, including which roles you have seen, and may need the boards' hosts allowed. For a daily check, run it on your own machine.
+
 ## Job boards included
 
 ![boards](https://github.com/corgido/job-board-miner/actions/workflows/boards.yml/badge.svg) ![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg)
