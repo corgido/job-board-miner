@@ -10,6 +10,7 @@ You have been given a list of about 9,700 company job boards and a small reader 
 |---|---|
 | `boards.csv` | One row for each board: company, system, slug, listings, checked, status, fails. About 9,700 rows. **Never read it whole.** |
 | `boards.py` | The reader. Python 3.9+, standard library only. `python3 boards.py --help` |
+| `viewer.html` | A page for the person to explore `boards.csv` in a browser. Not for you: never read it, and use `grep` or `stats` instead |
 | `seen.txt` | Made by `find --new`. The ids already shown, so the next run shows only what is new |
 | `.cache/` | Each board's last read. A board read in the last 20 hours is not asked again |
 

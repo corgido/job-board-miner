@@ -743,6 +743,52 @@ def _report(today, minutes, boards, rows, results, health, sick, changes, cap=20
     return "\n".join(out)
 
 
+README_START, README_END = "<!-- boards:start -->", "<!-- boards:end -->"
+
+
+def stats_block(rows):
+    """How many boards answered at the last check, in Markdown, from the statuses in boards.csv."""
+    tally = {}
+    for r in rows:
+        tally.setdefault(r["system"], {}).setdefault(r.get("status") or "", 0)
+        tally[r["system"]][r.get("status") or ""] += 1
+    count = lambda k: sum(t.get(k, 0) for t in tally.values())   # noqa: E731
+    dates = [r["checked"] for r in rows if re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("checked") or "")]
+    when = f" on {max(dates)}" if dates else ""
+    answered = count("ok") + count("empty")
+    out = [f"**{answered:,} of {len(rows):,} job boards working** at the weekly check{when}: {count('ok'):,} with open "
+           f"roles, {count('empty'):,} with none. {count('failed'):,} did not answer this week and will be asked again; "
+           f"{count('unreachable'):,} have not answered for {UNREACHABLE_AFTER} weeks."
+           + (f" {count(''):,} are not checked yet." if count("") else ""),
+           "", "| System | Boards | Working | With roles | Not answering |", "|---|--:|--:|--:|--:|"]
+    for s in SYSTEMS:
+        t = tally.get(s)
+        if t:
+            out.append(f"| {s} | {sum(t.values()):,} | {t.get('ok', 0) + t.get('empty', 0):,} | {t.get('ok', 0):,} | "
+                       f"{t.get('failed', 0) + t.get('unreachable', 0):,} |")
+    return "\n".join(out)
+
+
+def cmd_stats(a):
+    """Print how many boards work, from boards.csv. With --readme, write it between the markers in that file."""
+    block = stats_block(load_boards(a.boards, everything=True))
+    print(block)
+    if not a.readme:
+        return 0
+    with open(a.readme, encoding="utf-8") as f:
+        text = f.read()
+    start, end = text.find(README_START), text.find(README_END)
+    if start < 0 or end < start:
+        print(f"{a.readme} has no {README_START} ... {README_END} markers: add them where the count should go.",
+              file=sys.stderr)
+        return 1
+    new = text[:start + len(README_START)] + "\n" + block + "\n" + text[end:]
+    if new != text:
+        with open(a.readme, "w", encoding="utf-8") as f:
+            f.write(new)
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Read public company job boards and print the roles that match.")
     p.add_argument("--boards", default=BOARDS, help="the list of boards (default: boards.csv beside this file)")
@@ -782,6 +828,9 @@ def main(argv=None):
     r.add_argument("--light", action="store_true", help="leave out the long texts where a system allows, keep no cache")
     r.add_argument("--report", help="write a Markdown report of the check to this file")
     r.set_defaults(fn=cmd_refresh)
+    t = sub.add_parser("stats", help="print how many boards work, from the statuses in boards.csv")
+    t.add_argument("--readme", help="also write the count between the boards markers in this file, e.g. README.md")
+    t.set_defaults(fn=cmd_stats)
     a = p.parse_args(argv)
     return a.fn(a)
 

@@ -256,6 +256,44 @@ class CheckTest(unittest.TestCase):
         self.assertEqual((new["slug"], new["listings"], new["status"], new["fails"]), ("new", "3", "ok", "0"))
 
 
+class StatsTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.boards = os.path.join(self.dir, "boards.csv")
+        with open(self.boards, "w", encoding="utf-8") as f:
+            f.write("company,system,slug,listings,checked,status,fails\n"
+                    "A,ashby,a,3,2026-12-07,ok,0\nB,ashby,b,0,2026-12-07,empty,0\nC,lever,c,5,2026-11-02,unreachable,5\n"
+                    "D,lever,d,2,2026-11-30,failed,1\n")
+        self.readme = os.path.join(self.dir, "README.md")
+
+    def test_the_count_lands_between_the_markers_and_nowhere_else(self):
+        with open(self.readme, "w", encoding="utf-8") as f:
+            f.write("# Title\n\n<!-- boards:start -->\nold count\n<!-- boards:end -->\n\nThe rest.\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = boards.main(["--boards", self.boards, "stats", "--readme", self.readme])
+        text = read(self.readme)
+        self.assertEqual(code, 0)
+        self.assertNotIn("old count", text)
+        self.assertIn("**2 of 4 job boards working** at the weekly check on 2026-12-07", text)
+        self.assertIn("| lever | 2 | 0 | 0 | 2 |", text)
+        self.assertTrue(text.startswith("# Title\n\n<!-- boards:start -->\n") and text.endswith("<!-- boards:end -->\n\nThe rest.\n"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            boards.main(["--boards", self.boards, "stats", "--readme", self.readme])
+        self.assertEqual(read(self.readme), text, "a second run changes nothing")
+
+    def test_a_readme_without_markers_is_left_alone(self):
+        with open(self.readme, "w", encoding="utf-8") as f:
+            f.write("# Title\n")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            code = boards.main(["--boards", self.boards, "stats", "--readme", self.readme])
+        self.assertEqual((code, read(self.readme)), (1, "# Title\n"))
+
+    def test_the_real_readme_has_the_markers(self):
+        text = read(os.path.join(HERE, "README.md"))
+        self.assertIn(boards.README_START, text)
+        self.assertIn(boards.README_END, text)
+
+
 class PoliteTest(unittest.TestCase):
     """The reader keeps to the manners that keep the feeds open: it waits when asked, and stops after two refusals."""
 

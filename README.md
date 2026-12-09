@@ -6,17 +6,30 @@ Many companies post their roles on one of six systems: Greenhouse, Lever, Ashby,
 
 ![boards](https://github.com/corgido/job-board-miner/actions/workflows/boards.yml/badge.svg) ![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg)
 
+<!-- boards:start -->
+**9,655 of 9,692 job boards working** at the weekly check on 2026-12-09: 9,529 with open roles, 126 with none. 37 did not answer this week and will be asked again; 0 have not answered for 4 weeks.
+
+| System | Boards | Working | With roles | Not answering |
+|---|--:|--:|--:|--:|
+| greenhouse | 4,189 | 4,163 | 4,112 | 26 |
+| lever | 257 | 257 | 249 | 0 |
+| ashby | 1,503 | 1,498 | 1,491 | 5 |
+| smartrecruiters | 749 | 749 | 744 | 0 |
+| recruitee | 974 | 972 | 955 | 2 |
+| personio | 2,020 | 2,016 | 1,978 | 4 |
+<!-- boards:end -->
+
 Every Monday the `boards.yml` workflow reads every board on the list, live, and commits what each one did to `boards.csv`. Each row then says:
 
 - `listings` and `checked`: how many roles the board had, and the day it last answered.
 - `status`: `ok` (it answered with roles), `empty` (it answered with none), `failed` (it did not answer this week and will be asked again) or `unreachable` (it has not answered for four weeks in a row).
 - `fails`: how many weeks in a row it has not answered.
 
-No board is taken off the list for failing. An `unreachable` board is still asked every week and comes back if it answers. `find` skips it, so you don't spend requests on it. To list the boards that need someone to look into them (has the company closed, or moved its jobs?), run `grep ",unreachable," boards.csv`. Each run's report is on its page in the Actions tab.
+No board is taken off the list for failing. An `unreachable` board is still asked every week and comes back if it answers. `find` skips it, so you don't spend requests on it. To list the boards that need someone to look into them (has the company closed, or moved its jobs?), run `grep ",unreachable," boards.csv`. Each run's report is on its page in the Actions tab, and the count above is rewritten by the same run.
 
 The `boards` badge goes red only when a whole system looks broken (fewer than 80% of its good boards answered) or a host refused us. Then that system's rows are left as they were, so one bad week can't mark thousands of boards as failed. With 9,700 boards, a few always fail in any week. Those go in the report, not the badge.
 
-The `smoke` badge runs on every push and Daily at 06:17 UTC: the unit tests, a check that every row of `boards.csv` is well formed, and one small board of each system read live.
+The `smoke` badge runs on every push and every day at 06:17 UTC: the unit tests, a check that every row of `boards.csv` is well formed, and one small board of each system read live.
 
 Is this the most elegant approach? No. 
 Does it work. Yes.
@@ -44,6 +57,9 @@ The first run reads every board, which takes a while. Later runs that day come f
 - `probe --page <careers page>` finds it from the company's careers page instead.
 - `refresh` reads every board again and writes each one's count and status to the list. The weekly workflow does this for you. `--report report.md` writes a summary, `--light` skips the long texts where it can, and `--prune` drops the boards that did not answer.
 - `smoke` reads one small board of each system, live, and says whether each still answers in the usual shape. Run it before you rely on a new copy.
+- `stats` prints how many boards work, from the statuses in `boards.csv`. `--readme README.md` rewrites the count at the top of this file; the weekly workflow does that.
+
+To look at the list rather than search it, open `viewer.html` in a browser. Press "Latest boards.csv" to load the current list from GitHub, or drop in `boards.csv` or a `discover.csv`. It shows each system's health, the boards that stopped answering, with links to their pages, and a table you can search, filter, sort and export. A file you open stays in the browser.
 
 ## With an AI agent
 
