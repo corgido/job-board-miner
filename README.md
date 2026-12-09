@@ -1,8 +1,20 @@
 # Public job boards
 
-A list of about 9,700 company job boards that anyone can read, and a small program that reads them. It checks every company on the list at once and shows you the roles that match your search. Finding the jobs shouldn't be hard work.
+A list of about 9,700 company job boards that anyone can read, and a small program that reads them. It checks every company on the list in one run, politely and with backoffs, and shows you the roles that match your search. Finding the jobs shouldn't be hard work.
 
 Many companies post their roles on one of six systems: Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee or Personio. Each of these offers a public feed with no login, so a program can read it. The list says which company uses which system.
+
+## Getting started
+Is this the most elegant approach? No. 
+Does it work? Yes.
+
+The simplest way to get started is to download this repo as a zip file and hand it over to the AI you already use. You need a subscription that includes a code execution environment, with internet access allowed. If you do not know what this is, your AI can guide you.
+
+This can be the start of your own job-hunt agent. The program does the heavy work: it reads every board and keeps the roles on your machine, or in the agent's cloud workspace. Your AI then runs find with your search and reads only the roles that match, a few dozen lines instead of thousands. Collecting the jobs costs no tokens beyond the few you spend asking for them. Judging the roles is what costs tokens. So after a few rounds, ask your agent to help you write a profile and some simple rules, and let code filter the roles by your criteria first. The AI then reads fewer roles, and you spend less.
+
+Ask your agent to save your search as a small script, built from the existing commands. Then you can run it yourself every morning, even on a day with no AI usage left: one command, and only the new roles that match.
+
+## Job boards included
 
 ![boards](https://github.com/corgido/job-board-miner/actions/workflows/boards.yml/badge.svg) ![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg)
 
@@ -31,13 +43,6 @@ The `boards` badge goes red only when a whole system looks broken (fewer than 80
 
 The `smoke` badge runs on every push and every day at 06:17 UTC: the unit tests, a check that every row of `boards.csv` is well formed, and one small board of each system read live.
 
-Is this the most elegant approach? No. 
-Does it work. Yes.
-
-The simplest way to get started is to download this repo as a zip file and hand it over to the AI you are already using. You will need a subscription that includes a code execution environment and enable/allow network egress. If you do not know what this, your AI ought to be able to help guide you.
-
-This can be a starting point for your own job hunt agent where the bulk of the work is done by the machine without using tokens.
-
 
 ## Use it
 
@@ -55,11 +60,10 @@ The first run reads every board, which takes a while. Later runs that day come f
 - `show <id>` prints one role in full, by the id at the end of its line.
 - `probe "Company Name"` finds the board of a company that is not on the list. `--add` adds it.
 - `probe --page <careers page>` finds it from the company's careers page instead.
-- `refresh` reads every board again and writes each one's count and status to the list. The weekly workflow does this for you. `--report report.md` writes a summary, `--light` skips the long texts where it can, and `--prune` drops the boards that did not answer.
+- `refresh` reads every board again and writes each one's count and status to the list. The weekly workflow does this for you. `--report report.md` writes a summary, `--light` skips the long texts where it can, and `--prune` drops the boards that did not answer from your copy.
 - `smoke` reads one small board of each system, live, and says whether each still answers in the usual shape. Run it before you rely on a new copy.
 - `stats` prints how many boards work, from the statuses in `boards.csv`. `--readme README.md` rewrites the count at the top of this file; the weekly workflow does that.
 
-To look at the list rather than search it, open `viewer.html` in a browser. Press "Latest boards.csv" to load the current list from GitHub, or drop in `boards.csv` or a `discover.csv`. It shows each system's health, the boards that stopped answering, with links to their pages, and a table you can search, filter, sort and export. A file you open stays in the browser.
 
 ## With an AI agent
 
@@ -78,3 +82,4 @@ It never applies for you, never contacts anyone, and never reads LinkedIn or any
 ## Licence
 
 PolyForm Noncommercial 1.0.0. See `LICENSE.md`.
+Essentially: Free to use for your own job search, research or a non-profit. Not for selling or for commercial products.
