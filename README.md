@@ -43,7 +43,7 @@ No board is taken off the list for failing. An `unreachable` board is still aske
 
 The `boards` badge goes red only when a whole system looks broken (fewer than 80% of its good boards answered) or a host refused us. Then that system's rows are left as they were, so one bad week can't mark thousands of boards as failed. With 9,700 boards, a few always fail in any week. Those go in the report, not the badge.
 
-The `smoke` badge runs on every push and every day at 06:17 UTC: the unit tests, a check that every row of `boards.csv` is well formed, and one small board of each system read live.
+The `smoke` badge runs on every push and daily (except Mondays) at 06:17 UTC: the unit tests, a check that every row of `boards.csv` is well formed, and one small board of each system read live.
 
 
 ## Use it
