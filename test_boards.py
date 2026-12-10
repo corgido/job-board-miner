@@ -59,6 +59,22 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(self.b.READERS["greenhouse"]("acme")[0]["text"], "Hello")
         self.assertEqual(self.b.READERS["ashby"]("acme")[0]["workplace"], "hybrid")
 
+    def test_a_personio_role_without_an_english_text_takes_the_default_feed(self):
+        # reason: a role written only in German has no text in the English feed; on one board none of 27 had any
+        def pos(text):
+            desc = (f"<jobDescriptions><jobDescription><name>Aufgaben</name><value>{text}</value></jobDescription>"
+                    "</jobDescriptions>") if text else ""
+            return f"<workzag-jobs><position><id>9</id><name>KI-Engineer</name><office>Wien</office>{desc}</position></workzag-jobs>".encode()
+        asked = []
+        english, default = pos(""), pos("&lt;p&gt;Gehalt laut Kollektivvertrag&lt;/p&gt;")
+        self.b.fetch = lambda url, retries=2: (asked.append(url), english if url.endswith("language=en") else default)[1]
+        roles = self.b.READERS["personio"]("acme")
+        self.assertIn("Gehalt laut Kollektivvertrag", roles[0]["text"])
+        self.assertEqual(asked, ["https://acme.jobs.personio.de/xml?language=en", "https://acme.jobs.personio.de/xml"])
+        asked.clear()
+        outcome, roles, _ = self.b.check_board({"system": "personio", "slug": "acme"}, light=True)
+        self.assertEqual((outcome, len(asked)), ("ok", 1))     # a light check counts and asks once
+
     def test_smartrecruiters_reads_pages_and_the_text_on_demand(self):
         self.answers = {
             "companies/acme/postings?limit=100&offset=0": {"totalFound": 2, "content": [

@@ -63,6 +63,8 @@ These notes come from a search for customer-facing technical roles in Germany in
 - **Boards change every day.** A role that disappears has usually closed. `seen.txt` tells you what is new.
 - **SmartRecruiters answers an unknown company with an empty board.** An empty answer is no proof that a board exists.
 - **Lever has two hosts and Personio two domains.** The reader tries both.
+- **Personio's English feed leaves out a role written only in German.** The title comes, the text does not. The reader then takes the text from the default feed. A role with an empty text was not read: judge it by its title only if you say so.
+- **An Austrian listing must state the minimum pay of its collective agreement.** "Mindestgehalt gemäß Kollektivvertrag" is that floor, a monthly gross paid 14 times a year. It says little about what the role pays.
 - **A 403 or a 429 means stop.** The reader leaves a host alone after two. Do not try to get round it.
 
 ## Growing the list
