@@ -8,7 +8,7 @@ on:
       - ".github/workflows/smoke.yml"
   workflow_dispatch:        # a "Run workflow" button on the Actions tab
   schedule:
-    - cron: "17 6 * * *"    # every day at 06:17 UTC, so the badge says whether the feeds still work
+    - cron: "21 11 * * *"    # every day at 06:17 UTC, so the badge says whether the feeds still work
 
 permissions:
   contents: read
