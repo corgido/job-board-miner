@@ -21,16 +21,16 @@ A cloud workspace may forget everything between sessions, including which roles 
 ![boards](https://github.com/corgido/job-board-miner/actions/workflows/boards.yml/badge.svg) ![smoke](https://github.com/corgido/job-board-miner/actions/workflows/smoke.yml/badge.svg)
 
 <!-- boards:start -->
-**9,655 of 9,692 job boards working** at the weekly check on 2026-12-09: 9,529 with open roles, 126 with none. 37 did not answer this week and will be asked again; 0 have not answered for 4 weeks.
+**9,638 of 9,692 job boards working** at the weekly check on 2026-12-14: 9,458 with open roles, 180 with none. 54 did not answer this week and will be asked again; 0 have not answered for 4 weeks.
 
 | System | Boards | Working | With roles | Not answering |
 |---|--:|--:|--:|--:|
-| greenhouse | 4,189 | 4,163 | 4,112 | 26 |
-| lever | 257 | 257 | 249 | 0 |
-| ashby | 1,503 | 1,498 | 1,491 | 5 |
-| smartrecruiters | 749 | 749 | 744 | 0 |
-| recruitee | 974 | 972 | 955 | 2 |
-| personio | 2,020 | 2,016 | 1,978 | 4 |
+| greenhouse | 4,189 | 4,152 | 4,074 | 37 |
+| lever | 257 | 257 | 248 | 0 |
+| ashby | 1,503 | 1,497 | 1,485 | 6 |
+| smartrecruiters | 749 | 749 | 741 | 0 |
+| recruitee | 974 | 970 | 949 | 4 |
+| personio | 2,020 | 2,013 | 1,961 | 7 |
 <!-- boards:end -->
 
 Every Monday the `boards.yml` workflow reads every board on the list, live, and commits what each one did to `boards.csv`. Each row then says:
