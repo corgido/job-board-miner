@@ -34,7 +34,7 @@ from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARDS = os.path.join(HERE, "boards.csv")
-CACHE = os.path.join(HERE, "cache") # ideally .cache, but for easier storage management leaving it visible
+CACHE = os.path.join(HERE, "cache")   # each board's last read; delete any of it by hand whenever you like
 SEEN = os.path.join(HERE, "seen.txt")
 SYSTEMS = ("greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "personio")
 AGENT = os.environ.get("BOARDS_READER_NAME") or "public-boards-reader/1.0"
@@ -362,6 +362,7 @@ def _cache_path(system, slug, cache=None):
 
 def board_roles(board, max_age_hours=20, cache=None):
     """The roles on one board: from the cache when it is fresh, else read once and kept."""
+    move_old_cache(cache or CACHE)
     path = _cache_path(board["system"], board["slug"], cache)
     try:
         if time.time() - os.path.getmtime(path) < max_age_hours * 3600:
@@ -848,18 +849,16 @@ def main(argv=None):
     t.add_argument("--readme", help="also write the count between the boards markers in this file, e.g. README.md")
     t.set_defaults(fn=cmd_stats)
     a = p.parse_args(argv)
-    move_old_cache()
     return a.fn(a)
 
 
-
-def move_old_cache(old=None, new=None):
-    old, new = old or OLD_CACHE, new or CACHE
+def move_old_cache(new):
+    old = os.path.join(os.path.dirname(new), ".cache")
     if os.path.isdir(old) and not os.path.exists(new):
         try:
             os.rename(old, new)
         except OSError:
-            pass
+            pass   # nothing lost: the boards are read again when needed
 
 
 if __name__ == "__main__":
