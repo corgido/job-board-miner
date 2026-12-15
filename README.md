@@ -137,7 +137,7 @@ Fork it and take it somewhere else. A few directions:
 
 - A morning digest: run your saved search on a schedule and send yourself the new matches.
 - A scorer: have a small, cheap model rate each new role against your profile before you read it.
-- A reader for a seventh system, if its feed is public and needs no login. Write one reader function in `boards.py` that returns the same shape as the others and add it to `READERS`.
+- A reader for a seventh system, if its feed is public and needs no login. Write one file in `readers/` like the others, and add it to `READERS` in `readers/__init__.py`.
 - Research on the `unreachable` boards: where did those companies move their jobs?
 
 If you build something with it, I'd love to hear about it. Open an issue and tell me.

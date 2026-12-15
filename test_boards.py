@@ -7,6 +7,8 @@ import csv
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import boards  # noqa: E402
+import check  # noqa: E402
+import probe  # noqa: E402
+from readers import common, smartrecruiters  # noqa: E402
 
 
 def read(path):
@@ -27,14 +32,16 @@ class ReaderTest(unittest.TestCase):
     def setUp(self):
         self.b = boards
         self.answers = {}
-        self.b.fetch = lambda url, retries=2: self.answer(url)
+        patcher = mock.patch.object(common, "fetch", lambda url, retries=2: self.answer(url))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.dir = tempfile.mkdtemp()
 
     def answer(self, url):
         for part, body in self.answers.items():
             if part in url:
                 return body if isinstance(body, bytes) else json.dumps(body).encode()
-        raise self.b.BoardError(f"HTTP 404 for {url}")
+        raise common.BoardError(f"HTTP 404 for {url}")
 
     def test_each_system_reads_into_one_shape(self):
         self.answers = {
@@ -67,12 +74,12 @@ class ReaderTest(unittest.TestCase):
             return f"<workzag-jobs><position><id>9</id><name>KI-Engineer</name><office>Wien</office>{desc}</position></workzag-jobs>".encode()
         asked = []
         english, default = pos(""), pos("&lt;p&gt;Gehalt laut Kollektivvertrag&lt;/p&gt;")
-        self.b.fetch = lambda url, retries=2: (asked.append(url), english if url.endswith("language=en") else default)[1]
+        common.fetch = lambda url, retries=2: (asked.append(url), english if url.endswith("language=en") else default)[1]
         roles = self.b.READERS["personio"]("acme")
         self.assertIn("Gehalt laut Kollektivvertrag", roles[0]["text"])
         self.assertEqual(asked, ["https://acme.jobs.personio.de/xml?language=en", "https://acme.jobs.personio.de/xml"])
         asked.clear()
-        outcome, roles, _ = self.b.check_board({"system": "personio", "slug": "acme"}, light=True)
+        outcome, roles, _ = check.check_board({"system": "personio", "slug": "acme"}, light=True)
         self.assertEqual((outcome, len(asked)), ("ok", 1))     # a light check counts and asks once
 
     def test_smartrecruiters_reads_pages_and_the_text_on_demand(self):
@@ -87,7 +94,7 @@ class ReaderTest(unittest.TestCase):
         roles = self.b.READERS["smartrecruiters"]("acme")
         self.assertEqual([r["id"] for r in roles], ["smartrecruiters/acme/11", "smartrecruiters/acme/12"])
         self.assertEqual((roles[0]["places"], roles[0]["workplace"], roles[0]["posted"]), (["Berlin, de"], "remote", "2026-12-01"))
-        self.assertEqual(self.b._smartrecruiters_text(roles[0]), "The job\nBuild")
+        self.assertEqual(smartrecruiters.full_text(roles[0]), "The job\nBuild")
 
     def test_smoke_reads_one_small_board_of_each_system(self):
         boards = os.path.join(self.dir, "boards.csv")
@@ -151,16 +158,16 @@ class ReaderTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(old))
 
     def test_slug_guesses_drop_the_legal_form_and_spell_umlauts_both_ways(self):
-        guesses = self.b.slug_guesses("Zühlke Engineering AG")
+        guesses = probe.slug_guesses("Zühlke Engineering AG")
         for slug in ("zuhlkeengineering", "zuhlke-engineering", "zuhlke", "zuehlkeengineering"):
             self.assertIn(slug, guesses)
-        self.assertEqual(self.b.slug_guesses("Drees & Sommer SE")[:2], ["dreessommer", "drees-sommer"])
+        self.assertEqual(probe.slug_guesses("Drees & Sommer SE")[:2], ["dreessommer", "drees-sommer"])
 
     def test_a_careers_page_names_its_board(self):
         page = ('<a href="https://boards.greenhouse.io/acme/jobs/1">x</a>'
                 '<iframe src="https://boards.greenhouse.io/embed/job_board?for=acmeco"></iframe>'
                 '<a href="https://acme-gmbh.jobs.personio.de/">y</a>')
-        self.assertEqual(self.b.slugs_in_page(page),
+        self.assertEqual(probe.slugs_in_page(page),
                          [("greenhouse", "acme"), ("greenhouse", "acmeco"), ("personio", "acme-gmbh")])
 
     def test_probe_finds_and_adds_a_board_once(self):
@@ -196,7 +203,7 @@ class CheckTest(unittest.TestCase):
         self.path = os.path.join(self.dir, "boards.csv")
         self.report = os.path.join(self.dir, "report.md")
         self.answers = {}
-        patcher = mock.patch.object(boards, "fetch", side_effect=lambda url, retries=2: self.answer(url))
+        patcher = mock.patch.object(common, "fetch", side_effect=lambda url, retries=2: self.answer(url))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -206,7 +213,7 @@ class CheckTest(unittest.TestCase):
                 if isinstance(body, Exception):
                     raise body
                 return json.dumps(body).encode()
-        raise boards.BoardError(f"HTTP 404 for {url}")
+        raise common.BoardError(f"HTTP 404 for {url}")
 
     def write(self, rows):
         with open(self.path, "w", encoding="utf-8") as f:
@@ -264,7 +271,7 @@ class CheckTest(unittest.TestCase):
 
     def test_a_board_not_asked_because_the_host_refused_keeps_its_row(self):
         self.write(["Up,ashby,up,1,2026-11,ok,0", "Skip,ashby,skip,7,2026-11,ok,0"])
-        self.answers = {"job-board/up": self.job(), "job-board/skip": boards.Skipped("not asked")}
+        self.answers = {"job-board/up": self.job(), "job-board/skip": common.Skipped("not asked")}
         code, rows = self.run_check()
         self.assertEqual(code, 1)
         self.assertEqual((rows["skip"]["status"], rows["skip"]["fails"], rows["skip"]["listings"]), ("ok", "0", "7"))
@@ -273,13 +280,13 @@ class CheckTest(unittest.TestCase):
         self.write(["G,greenhouse,g,1,2026-11,ok,0"])
         asked = []
         self.answers = {"greenhouse.io/v1/boards/g/jobs": {"jobs": [{"id": 1, "title": "FDE", "absolute_url": "u"}]}}
-        boards.fetch.side_effect = lambda url, retries=2: asked.append(url) or self.answer(url)
+        common.fetch.side_effect = lambda url, retries=2: asked.append(url) or self.answer(url)
         self.run_check()
         self.assertEqual(asked, ["https://boards-api.greenhouse.io/v1/boards/g/jobs"])
 
     def test_a_probed_board_lands_in_the_right_columns(self):
         self.write(["Up,ashby,up,1,2026-11,ok,0"])
-        boards.add_board("New", "lever", "new", 3, self.path)
+        probe.add_board("New", "lever", "new", 3, self.path)
         new = boards.load_boards(self.path)[-1]
         self.assertEqual((new["slug"], new["listings"], new["status"], new["fails"]), ("new", "3", "ok", "0"))
 
@@ -318,17 +325,17 @@ class StatsTest(unittest.TestCase):
 
     def test_the_real_readme_has_the_markers(self):
         text = read(os.path.join(HERE, "README.md"))
-        self.assertIn(boards.README_START, text)
-        self.assertIn(boards.README_END, text)
+        self.assertIn(check.README_START, text)
+        self.assertIn(check.README_END, text)
 
 
 class PoliteTest(unittest.TestCase):
     """The reader keeps to the manners that keep the feeds open: it waits when asked, and stops after two refusals."""
 
     def setUp(self):
-        boards._refusals.clear()
-        boards._last.clear()
-        self.addCleanup(boards._refusals.clear)
+        common._refusals.clear()
+        common._last.clear()
+        self.addCleanup(common._refusals.clear)
 
     def refusal(self, code, retry_after=None):
         headers = {"Retry-After": retry_after} if retry_after else {}
@@ -338,10 +345,10 @@ class PoliteTest(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=self.refusal(403)) as opened, \
                 mock.patch("time.sleep"):
             for _ in range(2):
-                with self.assertRaises(boards.BoardError):
-                    boards.fetch("https://host.example/x")
-            with self.assertRaises(boards.BoardError):
-                boards.fetch("https://host.example/y")
+                with self.assertRaises(common.BoardError):
+                    common.fetch("https://host.example/x")
+            with self.assertRaises(common.BoardError):
+                common.fetch("https://host.example/y")
         self.assertEqual(opened.call_count, 2)
 
     def test_retry_after_is_kept(self):
@@ -349,17 +356,43 @@ class PoliteTest(unittest.TestCase):
         ok.__enter__.return_value.read.return_value = b"{}"
         with mock.patch("urllib.request.urlopen", side_effect=[self.refusal(429, "7"), ok]), \
                 mock.patch("time.sleep") as slept:
-            self.assertEqual(boards.fetch("https://host.example/x"), b"{}")
+            self.assertEqual(common.fetch("https://host.example/x"), b"{}")
         self.assertTrue(any(call.args[0] >= 7 for call in slept.call_args_list))
 
     def test_it_sends_its_own_name_and_nothing_else(self):
         ok = mock.MagicMock()
         ok.__enter__.return_value.read.return_value = b"{}"
         with mock.patch("urllib.request.urlopen", return_value=ok) as opened:
-            boards.fetch("https://host.example/x")
+            common.fetch("https://host.example/x")
         request = opened.call_args.args[0]
         self.assertEqual(set(dict(request.header_items())), {"User-agent", "Accept"})
-        self.assertEqual(request.get_header("User-agent"), boards.AGENT)
+        self.assertEqual(request.get_header("User-agent"), common.AGENT)
+
+
+class PartsTest(unittest.TestCase):
+    """boards.py copied without the files beside it says what is missing, in plain words."""
+
+    def run_alone(self, *parts):
+        folder = tempfile.mkdtemp()
+        for name in ("boards.py",) + parts:
+            src = os.path.join(HERE, name)
+            if os.path.isdir(src):
+                shutil.copytree(src, os.path.join(folder, name), ignore=shutil.ignore_patterns("__pycache__"))
+            else:
+                shutil.copy(src, folder)
+        return subprocess.run([sys.executable, os.path.join(folder, "boards.py"), "stats"], capture_output=True,
+                              text=True, cwd=folder)
+
+    def test_without_the_readers_folder(self):
+        done = self.run_alone()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("readers is missing", done.stderr)
+        self.assertIn("Download the whole project", done.stderr)
+
+    def test_without_check_and_probe(self):
+        done = self.run_alone("readers")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("is missing. boards.py needs the files beside it", done.stderr)
 
 
 class ListTest(unittest.TestCase):

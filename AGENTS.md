@@ -10,6 +10,9 @@ You have been given a list of about 9,700 company job boards and a small reader 
 |---|---|
 | `boards.csv` | One row for each board: company, system, slug, listings, checked, status, fails. About 9,700 rows. **Never read it whole.** |
 | `boards.py` | The reader. Python 3.9+, standard library only. `python3 boards.py --help` |
+| `readers/` | One file for each hiring system, and `common.py` with the polite fetching they all share. To fix one system, read only its file |
+| `check.py` | The weekly check (`refresh`), `smoke` and `stats` |
+| `probe.py` | Finds a new company's board, by its name or its careers page |
 | `viewer.html` | A page for the person to browse the list and the roles saved in `cache`, in their browser. Not for you: never read it. Tell the person it exists after their first `find` |
 | `seen.txt` | Made by `find --new`. The ids already shown, so the next run shows only what is new |
 | `cache/` | Each board's last read. A board read in the last 20 hours is not asked again. The person may delete any of it; a deleted board is read again when needed. An older copy called it `.cache`, and the reader renames it |
@@ -79,7 +82,7 @@ The list was built by brute force: a public web crawl index named the slugs, and
 6. **Do not refresh by hand.** A workflow reads every board each Monday and commits each one's `status`: `ok`, `empty`, `failed` (no answer this week, asked again) or `unreachable` (no answer four weeks in a row). `checked` is the day a board last answered. `find` skips unreachable boards. `python3 boards.py refresh` does the same read by hand. It takes about an hour at the polite pace.
 7. **Unreachable boards are for research, not deletion.** `grep ",unreachable," boards.csv` lists them. For each one, find out whether the company still exists and where it posts now: probe it again by name or careers page. A board that answers again goes back to `ok` by itself.
 
-To add a whole system, write one reader function in `boards.py` that returns the same shape as the others, and add it to `READERS`. Check the system's terms first. It must be public, need no login and have no bot check.
+To add a whole system, write one file in `readers/` like the others: a `read(slug)` that returns roles made by `common.role`, and that asks for pages with `common.fetch`. Then add it to `READERS` in `readers/__init__.py`. Check the system's terms first. It must be public, need no login and have no bot check.
 
 ## A first session, step by step
 
