@@ -1,3 +1,5 @@
+# "old cache" and "new cache"
 .cache/
+cache/
 seen.txt
 __pycache__/

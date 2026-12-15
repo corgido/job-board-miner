@@ -138,6 +138,18 @@ class ReaderTest(unittest.TestCase):
         self.assertIn("ashby/acme/y", first.getvalue())
         self.assertEqual(second.getvalue(), "")
 
+    def test_old_hidden_cache_is_renamed_once(self):
+        old, new = os.path.join(self.dir, ".cache"), os.path.join(self.dir, "cache")
+        os.makedirs(os.path.join(old, "ashby"))
+        with open(os.path.join(old, "ashby", "acme.json"), "w", encoding="utf-8") as f:
+            f.write("[]")
+        self.b.move_old_cache(new)
+        self.assertTrue(os.path.exists(os.path.join(new, "ashby", "acme.json")))
+        self.assertFalse(os.path.exists(old))
+        os.makedirs(old)
+        self.b.move_old_cache(new)   # a new cache is never overwritten
+        self.assertTrue(os.path.isdir(old))
+
     def test_slug_guesses_drop_the_legal_form_and_spell_umlauts_both_ways(self):
         guesses = self.b.slug_guesses("Zühlke Engineering AG")
         for slug in ("zuhlkeengineering", "zuhlke-engineering", "zuhlke", "zuehlkeengineering"):

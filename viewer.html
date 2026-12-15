@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Job board viewer</title>
+<!--
+  Job board viewer. Open this file in a browser: there is nothing to install and no server.
+
+  It connects to the internet only when the person selects "Get the latest list", which downloads boards.csv
+  from GitHub, or opens a link. It never contacts a job board itself. Roles come only from the files boards.py
+  saved in the cache folder, and only after the person chooses the folder.
+
+  Text from a listing is untrusted: anyone can write a listing. This page only ever puts it on screen as text
+  (textContent), never as HTML, and only follows web addresses that start with http:// or https://.
+-->
+<style>
+  :root {
+    --bg: #f4f6f7; --paper: #ffffff; --ink: #15252d; --navy: #17323d; --muted: #4d5d64; --line: #d3dcdf;
+    --soft: #eef3f4; --teal: #07706a; --teal-soft: #e1f1ee; --focus: #ffd24d; --error: #b3261e; --radius: 12px;
+    --shadow: 0 6px 20px rgba(20, 45, 54, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  h1, h2, h3, h4 { color: var(--navy); line-height: 1.2; }
+  h1 { font-size: clamp(1.9rem, 3.2vw, 2.6rem); letter-spacing: -0.02em; margin: 0 0 0.6rem; }
+  h2 { font-size: 1.5rem; margin: 0 0 0.75rem; letter-spacing: -0.01em; }
+  h3 { font-size: 1.15rem; margin: 0 0 0.5rem; }
+  h4 { font-size: 1.1rem; margin: 0; }
+  p { margin: 0 0 0.85rem; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em;
+         background: var(--soft); padding: 0.05em 0.3em; border-radius: 4px; }
+  a { color: var(--teal); text-underline-offset: 0.15em; }
+  a:hover { text-decoration-thickness: 2px; }
+  .ext::after { content: " \2197"; }
+  :focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus); }
+  a:focus-visible { background: var(--focus); color: var(--ink); text-decoration: none; }
+  [tabindex="-1"]:focus { outline: none; box-shadow: none; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+             white-space: nowrap; border: 0; padding: 0; margin: -1px; }
+  .skip { position: absolute; left: -9999px; top: 0; z-index: 10; padding: 0.6rem 1rem; background: var(--focus); color: var(--ink); }
+  .skip:focus { left: 0; }
+
+  .shell { max-width: 84rem; margin: 0 auto; padding: 0 1.25rem; }
+  header.top { background: var(--paper); border-bottom: 1px solid var(--line); }
+  header.top .shell { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 0.8rem; padding-bottom: 0.8rem; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 0.7rem; }
+  .mark { width: 2.4rem; height: 2.4rem; border-radius: 10px; background: var(--navy); color: #fff; display: grid; place-items: center; font-weight: 800; letter-spacing: -0.04em; }
+  .brand strong { display: block; color: var(--navy); }
+  .brand span { display: block; color: var(--muted); font-size: 0.9rem; }
+  .pill { display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 999px; background: var(--soft); padding: 0.3rem 0.8rem; color: var(--muted); font-size: 0.9rem; margin: 0; }
+  .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #9aa9ae; }
+  .dot.live { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  main { padding: 2rem 0 4rem; }
+  .lead { font-size: 1.2rem; color: var(--ink); max-width: 46rem; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.9rem; }
+
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.4rem; box-shadow: var(--shadow); min-width: 0; }
+  .start { display: grid; grid-template-columns: 1.3fr 1fr; gap: 1rem; margin: 1.5rem 0 1rem; }
+  .eyebrow { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal); margin: 0 0 0.35rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.4rem 0 0.9rem; }
+
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 2px solid var(--navy); background: var(--navy); color: #fff;
+            border-radius: 10px; padding: 0.6rem 1rem; font-weight: 650; cursor: pointer; text-decoration: none; position: relative; line-height: 1.3; }
+  .button:hover { background: #244a59; border-color: #244a59; }
+  .button.secondary { background: var(--paper); color: var(--navy); }
+  .button.secondary:hover { background: var(--soft); }
+  .button.quiet { background: transparent; border-color: transparent; color: var(--teal); padding: 0.3rem 0.4rem; text-decoration: underline; font-weight: 600; }
+  .button[disabled] { opacity: 0.5; cursor: not-allowed; }
+  /* A file input dressed as a button: the real input sits on top, invisible, so it keeps its keyboard and screen reader behaviour. */
+  .file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .file-button:focus-within { outline: 3px solid var(--navy); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus); }
+
+  .notice { border-left: 5px solid var(--teal); background: var(--teal-soft); border-radius: 0 10px 10px 0; padding: 0.8rem 1rem; margin: 0.25rem 0 0.9rem; }
+  .notice strong { display: block; color: var(--navy); margin-bottom: 0.2rem; }
+  .notice p:last-child { margin: 0; }
+  .status:empty { display: none; }
+  .status { border-left: 5px solid var(--teal); background: var(--paper); border-radius: 0 10px 10px 0; padding: 0.7rem 1rem; margin: 0 0 1rem; box-shadow: var(--shadow); }
+  .status.is-error { border-left-color: var(--error); }
+  progress { width: 100%; height: 0.9rem; accent-color: var(--teal); }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.8rem; margin: 0 0 1.25rem; }
+  .tile { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem; }
+  .tile .value { display: block; font-size: 1.9rem; font-weight: 750; color: var(--navy); letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tile .label { display: block; color: var(--muted); font-size: 0.95rem; margin-top: 0.2rem; }
+
+  section.block { margin-top: 2.5rem; }
+  .workspace { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+
+  /* Filters */
+  details.filters { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  details.filters > summary { list-style: none; cursor: pointer; padding: 0.9rem 1.1rem; font-weight: 700; color: var(--navy); }
+  details.filters > summary::-webkit-details-marker { display: none; }
+  details.filters > summary::before { content: "\25B8  "; }
+  details.filters[open] > summary::before { content: "\25BE  "; }
+  .filters-body { padding: 0 1.1rem 1.1rem; }
+  .filters-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding-top: 1rem; }
+  .group { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 0.9rem 0 0.6rem; min-width: 0; }
+  .group legend, .group > label { font-weight: 700; color: var(--navy); padding: 0; margin-bottom: 0.15rem; display: block; }
+  .group legend { float: left; width: 100%; }   /* keeps the legend below the dividing line, not on it */
+  .group legend + * { clear: both; }
+  .hint { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.45rem; }
+  .text-input { width: 100%; border: 2px solid #6d7d83; border-radius: 8px; padding: 0.45rem 0.6rem; background: #fff; }
+  .text-input:focus-visible { border-color: var(--navy); }
+  .choice { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.18rem 0; }
+  .choice input { width: 1.2rem; height: 1.2rem; margin: 0.15rem 0 0; flex: none; accent-color: var(--navy); }
+  .choice label { flex: 1; display: flex; justify-content: space-between; gap: 0.5rem; cursor: pointer; }
+  .choice .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .choice.none label { color: var(--muted); }
+  select { border: 2px solid #6d7d83; border-radius: 8px; padding: 0.35rem 0.5rem; background: #fff; }
+
+  /* Results */
+  .results-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 1rem; margin-bottom: 0.6rem; }
+  .results-bar h3 { margin: 0; font-size: 1.3rem; }
+  .sort { display: flex; align-items: center; gap: 0.5rem; }
+  .sort label { font-weight: 600; }
+  ul.chips { list-style: none; padding: 0; margin: 0 0 0.8rem; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .chip { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid #b9cfcb; background: var(--teal-soft); color: var(--navy); border-radius: 999px; padding: 0.2rem 0.35rem 0.2rem 0.75rem; cursor: pointer; font-size: 0.95rem; }
+  .chip:hover { background: #cfe7e2; }
+  .chip .x { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; font-weight: 700; line-height: 1; }
+  ol.roles { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+  .role { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.15rem; }
+  .role h4 { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: baseline; }
+  .role .company { font-weight: 650; color: var(--ink); margin: 0.25rem 0 0.35rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin: 0; padding: 0; list-style: none; color: var(--ink); }
+  .meta li { margin: 0; }
+  .meta .k { color: var(--muted); }
+  .tag { display: inline-block; font-size: 0.85rem; font-weight: 700; border-radius: 6px; padding: 0.05rem 0.45rem; border: 1px solid var(--navy); color: var(--navy); background: var(--paper); }
+  .tag.new { background: var(--navy); color: #fff; }
+  .role > details { margin-top: 0.55rem; }
+  .role > details > summary { cursor: pointer; color: var(--teal); text-decoration: underline; font-weight: 600; width: fit-content; }
+  .listing { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); border-radius: 8px; padding: 0.9rem 1rem; margin-top: 0.5rem; max-height: 32rem; overflow-y: auto; }
+  .more-places { display: inline; }
+  .more-places summary { color: var(--teal); text-decoration: underline; cursor: pointer; display: inline; }
+  nav.pages { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin: 1rem 0 0; }
+  nav.pages p { margin: 0; }
+  .empty { background: var(--paper); border: 1px dashed #9fb2b7; border-radius: var(--radius); padding: 1.25rem; }
+
+  /* The list */
+  .list-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; font-weight: 700; color: var(--navy); margin-bottom: 0.4rem; }
+  th, td { text-align: left; padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  thead th { color: var(--muted); font-size: 0.9rem; font-weight: 700; }
+  .num { text-align: right; }
+  .table-wrap { overflow-x: auto; }
+  ul.boards { list-style: none; padding: 0; margin: 0.5rem 0 0; }
+  ul.boards li { border-top: 1px solid var(--line); padding: 0.7rem 0; }
+  .field-error { color: var(--error); font-weight: 700; margin: 0 0 0.35rem; }
+  .has-error .text-input { border-color: var(--error); }
+  .search-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .search-row .text-input { flex: 1 1 14rem; width: auto; }
+  details.quiet > summary { cursor: pointer; color: var(--teal); text-decoration: underline; font-weight: 600; margin-top: 1rem; }
+
+  @media (max-width: 64rem) {
+    .workspace, .start, .list-grid { grid-template-columns: 1fr; }
+  }
+  @media (min-width: 64.01rem) {
+    details.filters > summary { display: none; }
+    details.filters { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="top">
+  <div class="shell">
+    <div class="brand"><div class="mark" aria-hidden="true">JB</div><div><strong>Job Board Miner</strong><span>Viewer</span></div></div>
+    <p class="pill"><span class="dot" id="list-dot" aria-hidden="true"></span><span id="list-pill-text">No list loaded</span></p>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <h1>Job board viewer</h1>
+  <p class="lead">Browse the roles your searches have saved, and look up the companies on the list.</p>
+  <p class="muted">This page runs on your computer. It connects to the internet only when you get the latest list, or open a link. Links open in a new tab, and are marked ↗.</p>
+
+  <div class="start">
+    <section class="card" aria-labelledby="roles-start">
+      <p class="eyebrow">Start here</p>
+      <h2 id="roles-start">Your saved roles</h2>
+      <p>When you, or your AI, search with <code>boards.py find</code>, the roles are saved in the <code>cache</code> folder, inside your job-board-miner folder. This page can read them.</p>
+      <div class="actions">
+        <label class="button file-button">Choose your job-board-miner folder
+          <input type="file" id="folder" webkitdirectory directory multiple aria-describedby="upload-note">
+        </label>
+      </div>
+      <div class="notice" id="upload-note">
+        <strong>Your browser will ask whether to “upload” the files</strong>
+        <p>Nothing is uploaded. This is the browser’s standard wording. The page has no server, so the files stay on this computer. The page only reads them.</p>
+      </div>
+      <p class="small muted">Older copies keep the roles in a hidden folder called <code>.cache</code>. If no roles are found, run a search once to rename it, or choose <code>.cache</code> itself.</p>
+      <div id="read-progress" hidden>
+        <label for="read-bar" class="small">Reading saved boards</label>
+        <progress id="read-bar" max="1" value="0"></progress>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="list-start">
+      <p class="eyebrow">Optional</p>
+      <h2 id="list-start">The list of boards</h2>
+      <p>The list is a file called <code>boards.csv</code>. It names every job board, and how each one answered at the last weekly check. The check runs every Monday. The list does not include any jobs.</p>
+      <div class="actions">
+        <button type="button" class="button" id="get-latest">Get the latest list from GitHub</button>
+        <label class="button secondary file-button">Open a copy from this computer
+          <input type="file" id="csv-file" accept=".csv,text/csv">
+        </label>
+      </div>
+      <p class="small muted" id="source-note"></p>
+    </section>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+
+  <section class="block" id="roles" aria-labelledby="roles-heading" hidden>
+    <h2 id="roles-heading">Roles</h2>
+    <div class="tiles" id="role-tiles"></div>
+    <div class="workspace">
+      <details class="filters" id="filters" open>
+        <summary id="filters-summary">Filters</summary>
+        <form class="filters-body" id="role-form" aria-label="Filter roles" novalidate>
+          <div class="filters-head"><h3>Filter roles</h3><button type="button" class="button quiet" id="clear-all" hidden>Clear all</button></div>
+          <div class="group">
+            <label for="f-title">Job title includes</label>
+            <p class="hint" id="f-title-hint">Separate words with commas. A title matches if it includes any of them.</p>
+            <input class="text-input" type="text" id="f-title" autocomplete="off" aria-describedby="f-title-hint">
+          </div>
+          <div class="group">
+            <label for="f-exclude">Leave out titles that include</label>
+            <p class="hint" id="f-exclude-hint">For example: intern, director</p>
+            <input class="text-input" type="text" id="f-exclude" autocomplete="off" aria-describedby="f-exclude-hint">
+          </div>
+          <fieldset class="group" id="g-way"><legend>Way of working</legend><p class="hint">Many boards do not state this.</p><div class="opts"></div></fieldset>
+          <fieldset class="group" id="g-level"><legend>Level</legend><p class="hint">Worked out from words in the title.</p><div class="opts"></div></fieldset>
+          <fieldset class="group" id="g-place"><legend>Country or region</legend><p class="hint">As the boards write it. A role can list several.</p><div class="opts"></div>
+            <button type="button" class="button quiet" id="more-places" aria-expanded="false">Show more</button>
+          </fieldset>
+          <div class="group">
+            <label for="f-where">Other place</label>
+            <p class="hint" id="f-where-hint">A city or region, for example: Berlin, remote. Separate places with commas.</p>
+            <input class="text-input" type="text" id="f-where" autocomplete="off" aria-describedby="f-where-hint">
+          </div>
+          <fieldset class="group" id="g-posted"><legend>Posted</legend><p class="hint">Roles with no date appear only under “Any time”.</p><div class="opts"></div></fieldset>
+          <fieldset class="group" id="g-pay"><legend>Pay</legend><div class="opts"></div></fieldset>
+          <fieldset class="group" id="g-new" hidden><legend>New roles</legend><p class="hint">Based on <code>seen.txt</code>: the roles <code>find --new</code> has shown before.</p><div class="opts"></div></fieldset>
+          <div class="group">
+            <label for="f-company">Company</label>
+            <p class="hint" id="f-company-hint">You can type part of the name.</p>
+            <input class="text-input" type="text" id="f-company" autocomplete="off" aria-describedby="f-company-hint">
+          </div>
+          <fieldset class="group" id="g-system"><legend>Hiring system</legend><div class="opts"></div></fieldset>
+        </form>
+      </details>
+
+      <div>
+        <div class="results-bar">
+          <h3 id="results-heading" tabindex="-1">Roles</h3>
+          <div class="sort">
+            <label for="sort">Sort by</label>
+            <select id="sort">
+              <option value="new">Newest first</option>
+              <option value="old">Oldest first</option>
+              <option value="company">Company, A to Z</option>
+              <option value="title">Job title, A to Z</option>
+            </select>
+          </div>
+        </div>
+        <h4 class="sr-only" id="chips-heading" hidden>Filters in use</h4>
+        <ul class="chips" id="chips" aria-labelledby="chips-heading"></ul>
+        <div id="role-list"></div>
+        <div class="sr-only" id="count-live" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="list" aria-labelledby="list-heading" hidden>
+    <h2 id="list-heading">Boards on the list</h2>
+    <p id="health-summary"></p>
+    <div class="tiles" id="list-tiles"></div>
+    <div class="list-grid">
+      <div class="card">
+        <h3>Find a company</h3>
+        <form id="company-form" novalidate>
+          <div id="company-field">
+            <label for="company-name">Company name</label>
+            <p class="hint" id="company-hint">You can type part of the name.</p>
+            <p class="field-error" id="company-error" hidden></p>
+            <div class="search-row">
+              <input class="text-input" type="search" id="company-name" autocomplete="off" spellcheck="false" aria-describedby="company-hint">
+              <button type="submit" class="button">Search</button>
+            </div>
+          </div>
+        </form>
+        <div id="company-results"></div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <caption>Boards by hiring system, at the last weekly check</caption>
+            <thead><tr><th scope="col">Hiring system</th><th scope="col" class="num">Boards</th><th scope="col" class="num">Answered</th><th scope="col" class="num">With open roles</th><th scope="col" class="num">Did not answer</th></tr></thead>
+            <tbody id="health-rows"></tbody>
+          </table>
+        </div>
+        <details class="quiet">
+          <summary id="quiet-summary">Boards that did not answer</summary>
+          <p class="hint" style="margin-top:0.6rem">A board that does not answer stays on the list and is asked again every week. After 4 weeks in a row without an answer, searches skip it. The company may have closed, or moved its jobs elsewhere.</p>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Boards that did not answer, the longest first</caption>
+              <thead><tr><th scope="col">Company</th><th scope="col">Hiring system</th><th scope="col" class="num">Weeks</th><th scope="col">Last answered</th></tr></thead>
+              <tbody id="quiet-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Forks: change these three to your own repository, so "Get the latest list" reads your copy of boards.csv.
+const GITHUB_OWNER = "corgido";
+const GITHUB_REPO = "job-board-miner";
+const GITHUB_BRANCH = "main";
+// ---------------------------------------------------------------------------------------------------------------
+
+const LIST_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/boards.csv`;
+const SYSTEMS = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "personio"];
+const SYSTEM_NAMES = {greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters",
+                      recruitee: "Recruitee", personio: "Personio"};
+const ROLES_PER_PAGE = 25, COMPANIES_PER_PAGE = 10, PLACES_SHOWN = 10, PLACES_MORE = 40;
+
+// The public page of a board, for a person to open. Lever and Personio each have two hosts; the list does not
+// say which one a board uses, so these use the main one.
+const BOARD_PAGES = {
+  greenhouse: s => `https://job-boards.greenhouse.io/${encodeURIComponent(s)}`,
+  lever: s => `https://jobs.lever.co/${encodeURIComponent(s)}`,
+  ashby: s => `https://jobs.ashbyhq.com/${encodeURIComponent(s)}`,
+  smartrecruiters: s => `https://careers.smartrecruiters.com/${encodeURIComponent(s)}`,
+  recruitee: s => /^[a-z0-9-]+$/i.test(s) ? `https://${s}.recruitee.com/` : null,
+  personio: s => /^[a-z0-9-]+$/i.test(s) ? `https://${s}.jobs.personio.de/` : null,
+};
+
+// Level, worked out from the title. The first rule that matches wins.
+const LEVELS = [
+  ["intern", "Intern, student or graduate", /\b(intern|internship|praktikum|praktikant|werkstudent|working student|trainee|apprentice|ausbildung|graduate|student)/],
+  ["head", "Head, director or VP", /\b(head of|director|vp|vice president|chief|cto|cfo|coo|cro|cmo|ceo)\b/],
+  ["lead", "Lead, staff or principal", /\b(lead|staff|principal)\b/],
+  ["senior", "Senior", /\b(senior|sr\.?|snr)\b/],
+  ["junior", "Junior or entry level", /\b(junior|jr\.?|entry[ -]level)\b/],
+  ["none", "No level in the title", /[\s\S]*/],
+];
+const LEVEL_ORDER = ["intern", "junior", "none", "senior", "lead", "head"];
+const WAYS = [["remote", "Remote"], ["hybrid", "Hybrid"], ["on-site", "On-site"], ["", "Not stated"]];
+const POSTED = [["0", "Any time"], ["7", "In the last 7 days"], ["30", "In the last 30 days"], ["90", "In the last 90 days"]];
+
+// Countries spelt several ways, and US state codes ("Austin, TX"), grouped under one name.
+const ALIASES = {"us": "United States", "usa": "United States", "u.s.": "United States", "united states of america": "United States",
+  "uk": "United Kingdom", "u.k.": "United Kingdom", "great britain": "United Kingdom", "england": "United Kingdom",
+  "deutschland": "Germany", "osterreich": "Austria", "schweiz": "Switzerland", "suisse": "Switzerland",
+  "nederland": "Netherlands", "the netherlands": "Netherlands", "espana": "Spain", "italia": "Italy", "polska": "Poland",
+  "uae": "United Arab Emirates", "remote": "Remote", "anywhere": "Remote"};
+const US_STATES = new Set("al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy dc".split(" "));
+
+const $ = id => document.getElementById(id);
+const state = {
+  boards: [], listDate: "",
+  roles: [], files: new Map(), seen: null,
+  placeNames: new Map(), placeOrder: [], placesExpanded: false,
+  matches: [], page: 1,
+  companyQuery: "", companyMatches: [], companyPage: 1,
+};
+
+// --- Helpers ----------------------------------------------------------------------------------------------------
+
+// Build an element. Text is always set as text, never as HTML.
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+const number = n => Number(n).toLocaleString("en-GB");
+const plural = (n, one, many) => `${number(n)} ${n === 1 ? one : many}`;
+const fold = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const words = s => String(s || "").split(",").map(w => fold(w).trim()).filter(Boolean);
+
+function safeUrl(u) {
+  try {
+    const url = new URL(String(u || ""));
+    return (url.protocol === "https:" || url.protocol === "http:") ? url.href : null;
+  } catch (e) { return null; }
+}
+
+// Every outside link opens in a new tab, is marked ↗ on screen, and says so to screen readers.
+function externalLink(href, text) {
+  const url = safeUrl(href);
+  if (!url) return el("span", {text});
+  return el("a", {href: url, target: "_blank", rel: "noopener noreferrer", class: "ext"}, text,
+            el("span", {class: "sr-only", text: " (opens in new tab)"}));
+}
+
+function longDate(value, withDay) {
+  let d;
+  if (value instanceof Date) d = value;
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(value || "")) d = new Date(value + "T12:00:00");
+  else return "";
+  const date = d.toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"});
+  return withDay ? d.toLocaleDateString("en-GB", {weekday: "long"}) + " " + date : date;
+}
+
+function daysAgo(n) {
+  const d = new Date(); d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function setStatus(message, isError) {
+  const node = $("status");
+  node.classList.toggle("is-error", !!isError);
+  node.textContent = message;
+}
+
+const tile = (value, label) => el("div", {class: "tile"}, el("span", {class: "value", text: value}), el("span", {class: "label", text: label}));
+
+// --- The list ---------------------------------------------------------------------------------------------------
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.length > 1 || r[0]);
+}
+
+function loadList(text, source) {
+  const rows = parseCsv(text.replace(/^﻿/, ""));
+  const head = rows.shift() || [];
+  if (!["company", "system", "slug"].every(k => head.includes(k))) {
+    setStatus("This file is not a copy of boards.csv. It needs the columns company, system and slug.", true);
+    return false;
+  }
+  const at = Object.fromEntries(head.map((k, i) => [k, i]));
+  state.boards = rows.map(r => ({
+    company: r[at.company] || "", system: (r[at.system] || "").toLowerCase(), slug: r[at.slug] || "",
+    listings: parseInt(r[at.listings], 10) || 0, checked: r[at.checked] || "",
+    status: r[at.status] || "", fails: parseInt(r[at.fails], 10) || 0,
+  })).filter(b => SYSTEMS.includes(b.system));
+  state.boards.forEach(b => { b.key = fold(b.company + " " + b.slug); });
+  const dates = state.boards.map(b => b.checked).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  state.listDate = dates.length ? dates[dates.length - 1] : "";
+
+  $("list-pill-text").textContent = state.listDate ? `List checked ${longDate(state.listDate, true)}` : "List loaded";
+  $("list-dot").classList.add("live");
+  setStatus(`List loaded from ${source}: ${plural(state.boards.length, "board", "boards")}.` +
+            (state.listDate ? ` Last weekly check: ${longDate(state.listDate, true)}.` : ""));
+  $("list").hidden = false;
+  renderList();
+  if (state.companyQuery) searchCompanies(state.companyQuery, false);
+  return true;
+}
+
+$("source-note").textContent = `Source: github.com/${GITHUB_OWNER}/${GITHUB_REPO}, branch ${GITHUB_BRANCH}.`;
+
+$("get-latest").addEventListener("click", async () => {
+  const button = $("get-latest");
+  button.disabled = true;
+  setStatus("Getting the list from GitHub.");
+  try {
+    const res = await fetch(LIST_URL, {cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit"});
+    if (!res.ok) throw new Error(`GitHub answered with status ${res.status}`);
+    loadList(await res.text(), "GitHub");
+  } catch (e) {
+    setStatus(`The list could not be downloaded (${e.message}). Check your internet connection, or open a copy from this computer.`, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("csv-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (file) loadList(await file.text(), `your copy (${file.name})`);
+});
+
+function describeCheck(b) {
+  switch (b.status) {
+    case "ok": return `Answered with ${plural(b.listings, "open role", "open roles")}.`;
+    case "empty": return "Answered with no open roles.";
+    case "failed": return b.fails === 1 ? "Did not answer this week. It will be asked again next week."
+                                        : `Did not answer for ${number(b.fails)} weeks in a row. It will be asked again next week.`;
+    case "unreachable": return `Did not answer for ${number(b.fails)} weeks in a row. Searches skip it, but it is still asked every week.`;
+    default: return "Not checked yet.";
+  }
+}
+
+function renderList() {
+  const count = (list, ...s) => list.filter(b => s.includes(b.status)).length;
+  const all = state.boards;
+  $("health-summary").textContent = state.listDate ? `At the weekly check on ${longDate(state.listDate, true)}.` : "The list has no check dates.";
+  $("list-tiles").replaceChildren(
+    tile(number(all.length), "boards on the list"), tile(number(count(all, "ok", "empty")), "answered"),
+    tile(number(count(all, "ok")), "had open roles"), tile(number(count(all, "failed", "unreachable")), "did not answer"));
+
+  const body = $("health-rows");
+  body.replaceChildren();
+  for (const s of SYSTEMS) {
+    const mine = all.filter(b => b.system === s);
+    if (!mine.length) continue;
+    body.append(el("tr", {}, el("th", {scope: "row", text: SYSTEM_NAMES[s]}),
+      el("td", {class: "num", text: number(mine.length)}), el("td", {class: "num", text: number(count(mine, "ok", "empty"))}),
+      el("td", {class: "num", text: number(count(mine, "ok"))}), el("td", {class: "num", text: number(count(mine, "failed", "unreachable"))})));
+  }
+
+  const quiet = all.filter(b => b.status === "failed" || b.status === "unreachable")
+    .sort((a, b) => b.fails - a.fails || a.company.localeCompare(b.company, "en-GB"));
+  $("quiet-summary").textContent = `Boards that did not answer (${number(quiet.length)})`;
+  const rows = $("quiet-rows");
+  rows.replaceChildren();
+  for (const b of quiet) {
+    const page = BOARD_PAGES[b.system](b.slug);
+    rows.append(el("tr", {}, el("td", {}, page ? externalLink(page, b.company) : b.company),
+      el("td", {text: SYSTEM_NAMES[b.system]}), el("td", {class: "num", text: number(b.fails)}),
+      el("td", {text: longDate(b.checked) || "Not recorded"})));
+  }
+  if (!quiet.length) rows.append(el("tr", {}, el("td", {colspan: "4", text: "Every board answered."})));
+}
+
+function searchCompanies(query, moveFocus) {
+  state.companyQuery = query;
+  const q = fold(query).trim();
+  state.companyMatches = state.boards.filter(b => b.key.includes(q)).sort((a, b) =>
+    (fold(a.company).startsWith(q) ? 0 : 1) - (fold(b.company).startsWith(q) ? 0 : 1) || a.company.localeCompare(b.company, "en-GB"));
+  state.companyPage = 1;
+  renderCompanies(moveFocus);
+}
+
+function renderCompanies(moveFocus) {
+  const box = $("company-results"), all = state.companyMatches, total = all.length;
+  box.replaceChildren();
+  const heading = el("h4", {tabindex: "-1", style: "margin-top:1rem",
+    text: total ? `${plural(total, "board matches", "boards match")} “${state.companyQuery}”` : `No boards match “${state.companyQuery}”`});
+  box.append(heading);
+  if (!total) {
+    box.append(el("p", {text: "The company may use a hiring system this list does not cover, such as Workday, or its own careers site. Or it may be on one of the six systems under a different name."}),
+               el("p", {}, "To look for its board, you or your AI can run ", el("code", {text: `python3 boards.py probe "${state.companyQuery}"`}), "."));
+  } else {
+    const pages = Math.ceil(total / COMPANIES_PER_PAGE), start = (state.companyPage - 1) * COMPANIES_PER_PAGE;
+    const list = el("ul", {class: "boards"});
+    for (const b of all.slice(start, start + COMPANIES_PER_PAGE)) {
+      const page = BOARD_PAGES[b.system](b.slug);
+      list.append(el("li", {},
+        el("strong", {}, page ? externalLink(page, b.company) : b.company),
+        el("div", {class: "muted", text: `${SYSTEM_NAMES[b.system]}. ${describeCheck(b)}` + (b.checked ? ` Last answered ${longDate(b.checked)}.` : "")})));
+    }
+    box.append(list, pager(state.companyPage, pages, "boards", n => { state.companyPage = n; renderCompanies(true); }));
+  }
+  if (moveFocus) heading.focus();
+}
+
+$("company-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const input = $("company-name"), value = input.value.trim(), error = $("company-error");
+  $("company-field").classList.toggle("has-error", !value);
+  error.hidden = !!value;
+  if (!value) {
+    error.textContent = "Error: Enter a company name";
+    input.setAttribute("aria-describedby", "company-hint company-error");
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    return;
+  }
+  input.setAttribute("aria-describedby", "company-hint");
+  input.removeAttribute("aria-invalid");
+  searchCompanies(value, true);
+});
+
+// --- Reading the saved roles ------------------------------------------------------------------------------------
+
+// A saved board is a file <system>/<slug>.json. Matching on the end of the path means the person can choose the
+// project folder or the cache folder itself, whatever the cache folder is called.
+const CACHE_FILE = new RegExp(`(?:^|/)(${SYSTEMS.join("|")})/([^/]+)\\.json$`);
+
+// The country or region of each place: the last part after a comma, with common spellings grouped.
+function placeKeys(places) {
+  const keys = new Set();
+  for (const p of places) {
+    for (const part of String(p).split(/\s*;\s*/)) {
+      const bits = part.split(",").map(s => s.trim()).filter(Boolean);
+      if (!bits.length) continue;
+      let last = bits[bits.length - 1].replace(/\(.*?\)/g, "").trim();
+      const f = fold(last);
+      if (/\bremote\b/.test(f) && bits.length === 1) last = "Remote";
+      else if (ALIASES[f]) last = ALIASES[f];
+      else if (US_STATES.has(f) && bits.length > 1) last = "United States";
+      if (!last || /^\d+$/.test(last)) continue;
+      const key = fold(last);
+      keys.add(key);
+      if (!state.placeNames.has(key)) state.placeNames.set(key, new Map());
+      const spellings = state.placeNames.get(key);
+      spellings.set(last, (spellings.get(last) || 0) + 1);
+    }
+  }
+  return [...keys];
+}
+
+const placeName = key => {
+  const spellings = state.placeNames.get(key);
+  return spellings ? [...spellings].sort((a, b) => b[1] - a[1])[0][0] : key;
+};
+
+$("folder").addEventListener("change", async e => {
+  const files = [...e.target.files];
+  const boardFiles = [];
+  let listFile = null, seenFile = null;
+  for (const f of files) {
+    const path = f.webkitRelativePath || f.name, depth = path.split("/").length;
+    if (CACHE_FILE.test(path)) boardFiles.push(f);
+    else if (depth <= 2 && /(?:^|\/)boards\.csv$/.test(path)) listFile = f;
+    else if (depth <= 2 && /(?:^|\/)seen\.txt$/.test(path)) seenFile = f;
+  }
+  if (listFile && !state.boards.length) loadList(await listFile.text(), "your folder");
+  if (!boardFiles.length) {
+    setStatus(`No saved roles were found in this folder (${plural(files.length, "file", "files")} looked at). ` +
+      "Roles are saved after a search with boards.py find. In an older copy, they are in the hidden .cache folder: choose that folder itself.", true);
+    return;
+  }
+  state.seen = seenFile ? new Set((await seenFile.text()).split(/\r?\n/).map(s => s.trim()).filter(Boolean)) : null;
+  const companies = new Map(state.boards.map(b => [b.system + "/" + b.slug, b.company]));
+  const roles = [], unreadable = [], companyIds = new Map();
+  state.files = new Map();
+  state.placeNames = new Map();
+  let oldest = null, newest = null, done = 0, next = 0;
+  $("read-progress").hidden = false;
+  $("read-bar").max = boardFiles.length;
+  setStatus(`Reading ${plural(boardFiles.length, "saved board", "saved boards")}.`);
+
+  // Read a few files at a time. Keep what the filters need and drop the long texts: a listing's text is read
+  // again from its file only when the person opens it.
+  async function worker() {
+    while (next < boardFiles.length) {
+      const f = boardFiles[next++];
+      const [, system, slug] = (f.webkitRelativePath || f.name).match(CACHE_FILE);
+      const key = system + "/" + slug;
+      try {
+        const data = JSON.parse(await f.text());
+        if (!Array.isArray(data)) throw new Error("not a list");
+        const saved = new Date(f.lastModified);
+        if (!oldest || saved < oldest) oldest = saved;
+        if (!newest || saved > newest) newest = saved;
+        state.files.set(key, f);
+        for (const r of data) {
+          if (!r || typeof r.title !== "string") continue;
+          const places = Array.isArray(r.places) ? r.places.map(String) : [];
+          const workplace = ["remote", "hybrid", "on-site"].includes(r.workplace) ? r.workplace : "";
+          const company = String(r.company || companies.get(key) || slug);
+          const fTitle = fold(r.title), id = String(r.id || "");
+          if (!companyIds.has(company)) companyIds.set(company, companyIds.size);
+          roles.push({
+            id, board: key, system, company, companyId: companyIds.get(company), title: r.title, places, workplace,
+            pay: String(r.pay || ""), posted: /^\d{4}-\d{2}-\d{2}$/.test(r.posted || "") ? r.posted : "",
+            url: String(r.url || ""), fTitle, fCompany: fold(company),
+            fWhere: fold(places.join(" ") + " " + workplace), placeKeys: placeKeys(places),
+            level: LEVELS.find(l => l[2].test(fTitle))[0],
+            isNew: state.seen ? !state.seen.has(id) : false,
+          });
+        }
+      } catch (err) {
+        unreadable.push(key);
+      }
+      done++;
+      if (done % 50 === 0 || done === boardFiles.length) {
+        $("read-bar").value = done;
+        setStatus(`Read ${number(done)} of ${plural(boardFiles.length, "saved board", "saved boards")}.`);
+      }
+    }
+  }
+  await Promise.all(Array.from({length: 6}, worker));
+  $("read-progress").hidden = true;
+  state.roles = roles;
+  state.companyCount = companyIds.size;
+  sortRoles(state.roles);
+
+  const span = oldest && newest ? (oldest.toDateString() === newest.toDateString()
+    ? `on ${longDate(newest)}` : `between ${longDate(oldest)} and ${longDate(newest)}`) : "";
+  setStatus(`Found ${plural(roles.length, "role", "roles")} on ${plural(state.files.size, "board", "boards")}, saved ${span}.` +
+    (unreadable.length ? ` ${plural(unreadable.length, "file", "files")} could not be read.` : "") +
+    (state.seen ? " Roles that find --new has not shown before are marked New." : ""));
+  $("g-new").hidden = !state.seen;
+  $("roles").hidden = false;
+  if (window.matchMedia("(max-width: 64rem)").matches) $("filters").open = false;
+  buildOptions();
+  update(false);
+});
+
+// --- Filters ----------------------------------------------------------------------------------------------------
+
+let optionSeq = 0;
+function option(name, type, value, label) {
+  const id = `opt-${++optionSeq}`;
+  return el("div", {class: "choice"},
+    el("input", {type, id, value, name, checked: type === "radio" && value === "0"}),
+    el("label", {for: id}, el("span", {text: label}), el("span", {class: "count", "data-count": ""})));
+}
+
+const input = (name, value) => document.querySelector(`#role-form input[name="${name}"][value="${CSS.escape(value)}"]`);
+const ticked = name => [...document.querySelectorAll(`#role-form input[name="${name}"]:checked`)].map(i => i.value);
+
+function buildOptions() {
+  const fill = (gid, items) => { $(gid).querySelector(".opts").replaceChildren(...items); };
+  fill("g-way", WAYS.map(([v, l]) => option("way", "checkbox", v, l)));
+  fill("g-level", LEVEL_ORDER.map(k => option("level", "checkbox", k, LEVELS.find(l => l[0] === k)[1])));
+  fill("g-posted", POSTED.map(([v, l]) => option("posted", "radio", v, l)));
+  fill("g-pay", [option("pay", "checkbox", "yes", "Pay is stated")]);
+  fill("g-new", [option("new", "checkbox", "yes", "Only new roles")]);
+  fill("g-system", SYSTEMS.filter(s => state.roles.some(r => r.system === s)).map(s => option("system", "checkbox", s, SYSTEM_NAMES[s])));
+  const tally = new Map();
+  for (const r of state.roles) for (const k of r.placeKeys) tally.set(k, (tally.get(k) || 0) + 1);
+  state.placeOrder = [...tally].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  state.placesExpanded = false;
+  renderPlaceOptions(new Set());
+}
+
+// Places: the most common first. Ticked places stay in the list when it is shortened.
+function renderPlaceOptions(keep) {
+  const keys = state.placeOrder.slice(0, state.placesExpanded ? PLACES_MORE : PLACES_SHOWN);
+  for (const k of keep) if (!keys.includes(k)) keys.push(k);
+  $("g-place").querySelector(".opts").replaceChildren(...keys.map(k => {
+    const o = option("place", "checkbox", k, placeName(k));
+    o.querySelector("input").checked = keep.has(k);
+    return o;
+  }));
+  const more = $("more-places");
+  more.hidden = state.placeOrder.length <= PLACES_SHOWN;
+  more.textContent = state.placesExpanded ? "Show fewer" : `Show ${number(Math.min(PLACES_MORE, state.placeOrder.length) - PLACES_SHOWN)} more`;
+  more.setAttribute("aria-expanded", String(state.placesExpanded));
+}
+
+$("more-places").addEventListener("click", () => {
+  state.placesExpanded = !state.placesExpanded;
+  renderPlaceOptions(new Set(ticked("place")));
+  update(false);
+});
+
+function readFilters() {
+  return {
+    title: words($("f-title").value), exclude: words($("f-exclude").value), where: words($("f-where").value),
+    company: fold($("f-company").value).trim(),
+    way: ticked("way"), level: ticked("level"), place: ticked("place"),
+    posted: parseInt(ticked("posted")[0] || "0", 10), pay: ticked("pay").length > 0, isNew: ticked("new").length > 0,
+    system: ticked("system"),
+  };
+}
+
+// Filter, and count each option: the number beside it is how many roles you would see if you ticked it as well.
+// One pass over the roles: a role that fails only one group still counts towards that group's options.
+// The roles are kept sorted, so the matches come out in order without sorting again.
+const GROUPS = ["way", "level", "place", "posted", "pay", "new", "system"];
+
+function update(moveFocus) {
+  const f = readFilters();
+  const since = {7: daysAgo(7), 30: daysAgo(30), 90: daysAgo(90)}, after = f.posted ? since[f.posted] : "";
+  const way = f.way.length ? new Set(f.way) : null, level = f.level.length ? new Set(f.level) : null;
+  const place = f.place.length ? new Set(f.place) : null, system = f.system.length ? new Set(f.system) : null;
+  const counts = GROUPS.map(() => new Map());
+  const add = (g, k) => { const m = counts[g]; m.set(k, (m.get(k) || 0) + 1); };
+  const countIn = (g, r) => {
+    switch (g) {
+      case 0: add(0, r.workplace); break;
+      case 1: add(1, r.level); break;
+      case 2: for (const k of r.placeKeys) add(2, k); break;
+      case 3: add(3, "0"); if (r.posted) { if (r.posted >= since[90]) add(3, "90"); if (r.posted >= since[30]) add(3, "30"); if (r.posted >= since[7]) add(3, "7"); } break;
+      case 4: if (r.pay) add(4, "yes"); break;
+      case 5: if (r.isNew) add(5, "yes"); break;
+      case 6: add(6, r.system); break;
+    }
+  };
+  const matches = [];
+  for (const r of state.roles) {
+    if (f.title.length && !f.title.some(w => r.fTitle.includes(w))) continue;
+    if (f.exclude.length && f.exclude.some(w => r.fTitle.includes(w))) continue;
+    if (f.where.length && !f.where.some(w => r.fWhere.includes(w))) continue;
+    if (f.company && !r.fCompany.includes(f.company)) continue;
+    let fails = 0, failed = -1;
+    if (way && !way.has(r.workplace)) { fails++; failed = 0; }
+    if (level && !level.has(r.level)) { fails++; failed = 1; }
+    if (place && !r.placeKeys.some(k => place.has(k))) { if (++fails > 1) continue; failed = 2; }
+    if (after && !(r.posted && r.posted >= after)) { if (++fails > 1) continue; failed = 3; }
+    if (f.pay && !r.pay) { if (++fails > 1) continue; failed = 4; }
+    if (f.isNew && !r.isNew) { if (++fails > 1) continue; failed = 5; }
+    if (system && !system.has(r.system)) { if (++fails > 1) continue; failed = 6; }
+    if (fails > 1) continue;
+    if (fails === 1) { countIn(failed, r); continue; }
+    for (let g = 0; g < GROUPS.length; g++) countIn(g, r);
+    matches.push(r);
+  }
+  GROUPS.forEach((g, i) => {
+    document.querySelectorAll(`#role-form input[name="${g}"]`).forEach(box => {
+      const n = counts[i].get(box.value) || 0;
+      const choice = box.closest(".choice");
+      choice.classList.toggle("none", n === 0 && !box.checked);
+      choice.querySelector("[data-count]").textContent = number(n);
+    });
+  });
+  state.matches = matches;
+  state.page = 1;
+  renderChips(f);
+  renderRoles(moveFocus);
+  renderRoleTiles();
+  announce(plural(matches.length, "role matches", "roles match"));
+}
+
+const collator = new Intl.Collator("en-GB", {sensitivity: "base"});
+const plain = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // dates are YYYY-MM-DD, so plain order is date order
+
+function sortRoles(list) {
+  const byDate = (a, b) => plain(b.posted, a.posted);
+  list.sort({
+    new: (a, b) => byDate(a, b) || collator.compare(a.company, b.company),
+    old: (a, b) => (a.posted ? 0 : 1) - (b.posted ? 0 : 1) || plain(a.posted, b.posted),
+    company: (a, b) => collator.compare(a.company, b.company) || byDate(a, b),
+    title: (a, b) => collator.compare(a.title, b.title) || byDate(a, b),
+  }[$("sort").value]);
+}
+
+let announceTimer;
+function announce(text) {
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { $("count-live").textContent = text; }, 700);
+}
+
+function countCompanies(list) {
+  const seen = new Uint8Array(state.companyCount || 1);
+  let n = 0;
+  for (const r of list) if (!seen[r.companyId]) { seen[r.companyId] = 1; n++; }
+  return n;
+}
+
+function renderRoleTiles() {
+  const m = state.matches;
+  const tiles = [tile(number(m.length), m.length === 1 ? "role matches" : "roles match"),
+                 tile(number(countCompanies(m)), m.length === 1 ? "company" : "companies"),
+                 tile(number(m.filter(r => r.pay).length), "state pay")];
+  if (state.seen) tiles.splice(1, 0, tile(number(m.filter(r => r.isNew).length), "new"));
+  $("role-tiles").replaceChildren(...tiles);
+}
+
+// The filters in use, each a button that removes it.
+function renderChips(f) {
+  const chips = [];
+  const chip = (label, clear) => {
+    const b = el("button", {type: "button", class: "chip"}, el("span", {text: label}),
+      el("span", {class: "x", "aria-hidden": "true", text: "×"}), el("span", {class: "sr-only", text: " (remove this filter)"}));
+    b.addEventListener("click", () => { clear(); update(false); $("results-heading").focus(); });
+    chips.push(el("li", {}, b));
+  };
+  const textChip = (id, label) => { const v = $(id).value.trim(); if (v) chip(`${label}: ${v}`, () => { $(id).value = ""; }); };
+  const boxChip = (name, label) => ticked(name).forEach(v => chip(label(v), () => { input(name, v).checked = false; }));
+  textChip("f-title", "Title includes");
+  textChip("f-exclude", "Leave out");
+  boxChip("way", v => WAYS.find(w => w[0] === v)[1]);
+  boxChip("level", v => LEVELS.find(l => l[0] === v)[1]);
+  boxChip("place", placeName);
+  textChip("f-where", "Place");
+  if (f.posted) chip(POSTED.find(p => p[0] === String(f.posted))[1], () => { input("posted", "0").checked = true; });
+  if (f.pay) chip("Pay is stated", () => { input("pay", "yes").checked = false; });
+  if (f.isNew) chip("Only new roles", () => { input("new", "yes").checked = false; });
+  textChip("f-company", "Company");
+  boxChip("system", v => SYSTEM_NAMES[v]);
+  $("chips").replaceChildren(...chips);
+  $("chips-heading").hidden = !chips.length;
+  $("clear-all").hidden = !chips.length;
+  $("filters-summary").textContent = chips.length ? `Filters (${number(chips.length)} in use)` : "Filters";
+}
+
+function placesOf(places) {
+  if (!places.length) return "Not stated";
+  if (places.length <= 3) return places.join("; ");
+  return [places.slice(0, 3).join("; ") + ", ",
+          el("details", {class: "more-places"}, el("summary", {text: `and ${number(places.length - 3)} more`}),
+             el("span", {text: " " + places.slice(3).join("; ")}))];
+}
+
+function renderRoles(moveFocus) {
+  const box = $("role-list"), all = state.matches, total = all.length;
+  $("results-heading").textContent = total ? plural(total, "role", "roles") : "No roles match";
+  box.replaceChildren();
+  if (!total) {
+    box.append(el("div", {class: "empty"}, el("p", {text: "No roles match these filters."}),
+      el("p", {style: "margin:0", text: "Remove a filter, or clear them all."})));
+  } else {
+    const pages = Math.ceil(total / ROLES_PER_PAGE), start = (state.page - 1) * ROLES_PER_PAGE;
+    const list = el("ol", {class: "roles", start: String(start + 1)});
+    for (const r of all.slice(start, start + ROLES_PER_PAGE)) {
+      const text = el("div", {class: "listing", tabindex: "0", role: "region", "aria-label": `Saved listing: ${r.title}`});
+      const more = el("details", {}, el("summary", {text: "Read the saved listing"}), text);
+      more.addEventListener("toggle", () => { if (more.open && !text.dataset.loaded) { text.dataset.loaded = "1"; listingText(r, text); } });
+      list.append(el("li", {class: "role"},
+        el("h4", {}, externalLink(r.url, r.title), r.isNew ? el("span", {class: "tag new", text: "New"}) : null),
+        el("p", {class: "company", text: r.company}),
+        el("ul", {class: "meta"},
+          el("li", {}, el("span", {class: "k", text: "Places: "}), placesOf(r.places)),
+          el("li", {}, el("span", {class: "k", text: "Way of working: "}), WAYS.find(w => w[0] === r.workplace)[1]),
+          el("li", {}, el("span", {class: "k", text: "Pay: "}), r.pay || "Not stated"),
+          el("li", {}, el("span", {class: "k", text: "Posted: "}), longDate(r.posted) || "Not stated")),
+        more));
+    }
+    box.append(list, pager(state.page, pages, "roles", n => { state.page = n; renderRoles(true); }));
+  }
+  if (moveFocus) $("results-heading").focus();
+}
+
+function listingText(role, box) {
+  const f = state.files.get(role.board);
+  box.textContent = "Reading the saved listing.";
+  f.text().then(raw => {
+    const r = (JSON.parse(raw) || []).find(x => x && String(x.id) === role.id);
+    const text = r && typeof r.text === "string" ? r.text.trim() : "";
+    if (text) box.textContent = text;
+    else if (role.system === "smartrecruiters") box.textContent = "The text of SmartRecruiters listings is not saved. Open the listing to read it.";
+    else if (!r) box.textContent = "This role is no longer in the saved file. Your folder may have changed since you chose it. Choose it again.";
+    else box.textContent = "No text was saved for this role. Open the listing to read it.";
+  }).catch(() => { box.textContent = "The saved file could not be read. Choose the folder again."; });
+}
+
+function pager(page, pages, what, go) {
+  if (pages <= 1) return el("span");
+  const nav = el("nav", {class: "pages", "aria-label": `Pages of ${what}`});
+  const prev = el("button", {type: "button", class: "button secondary", text: "Previous page", disabled: page <= 1});
+  const next = el("button", {type: "button", class: "button secondary", text: "Next page", disabled: page >= pages});
+  prev.addEventListener("click", () => go(page - 1));
+  next.addEventListener("click", () => go(page + 1));
+  nav.append(prev, el("p", {text: `Page ${number(page)} of ${number(pages)}`}), next);
+  return nav;
+}
+
+// Filters apply as soon as they change. Typing waits for a short pause.
+let typingTimer;
+$("role-form").addEventListener("input", e => {
+  if (e.target.type === "text") { clearTimeout(typingTimer); typingTimer = setTimeout(() => update(false), 300); }
+});
+$("role-form").addEventListener("change", e => { if (e.target.type !== "text") update(false); });
+$("role-form").addEventListener("submit", e => { e.preventDefault(); clearTimeout(typingTimer); update(true); });
+$("sort").addEventListener("change", () => { sortRoles(state.roles); update(false); });
+$("clear-all").addEventListener("click", () => { $("role-form").reset(); update(false); $("results-heading").focus(); });
+</script>
+</body>
+</html>

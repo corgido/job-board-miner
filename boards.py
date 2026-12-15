@@ -34,7 +34,7 @@ from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARDS = os.path.join(HERE, "boards.csv")
-CACHE = os.path.join(HERE, ".cache")
+CACHE = os.path.join(HERE, "cache") # ideally .cache, but for easier storage management leaving it visible
 SEEN = os.path.join(HERE, "seen.txt")
 SYSTEMS = ("greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "personio")
 AGENT = os.environ.get("BOARDS_READER_NAME") or "public-boards-reader/1.0"
@@ -848,7 +848,18 @@ def main(argv=None):
     t.add_argument("--readme", help="also write the count between the boards markers in this file, e.g. README.md")
     t.set_defaults(fn=cmd_stats)
     a = p.parse_args(argv)
+    move_old_cache()
     return a.fn(a)
+
+
+
+def move_old_cache(old=None, new=None):
+    old, new = old or OLD_CACHE, new or CACHE
+    if os.path.isdir(old) and not os.path.exists(new):
+        try:
+            os.rename(old, new)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":

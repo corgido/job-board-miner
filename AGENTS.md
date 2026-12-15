@@ -10,9 +10,9 @@ You have been given a list of about 9,700 company job boards and a small reader 
 |---|---|
 | `boards.csv` | One row for each board: company, system, slug, listings, checked, status, fails. About 9,700 rows. **Never read it whole.** |
 | `boards.py` | The reader. Python 3.9+, standard library only. `python3 boards.py --help` |
-| `viewer.html` | A page for the person to explore `boards.csv` in a browser. Not for you: never read it, and use `grep` or `stats` instead |
+| `viewer.html` | A page for the person to browse the list and the roles saved in `cache`, in their browser. Not for you: never read it. Tell the person it exists after their first `find` |
 | `seen.txt` | Made by `find --new`. The ids already shown, so the next run shows only what is new |
-| `.cache/` | Each board's last read. A board read in the last 20 hours is not asked again |
+| `cache/` | Each board's last read. A board read in the last 20 hours is not asked again. The person may delete any of it; a deleted board is read again when needed. An older copy called it `.cache`, and the reader renames it |
 
 The six systems are Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Personio. Each offers a public feed with no key, no login and no bot check.
 
@@ -89,3 +89,4 @@ To add a whole system, write one reader function in `boards.py` that returns the
 4. Run `show <id>` for each one they pick. Give three lines on each, quoted from the listing.
 5. Write the `find` command into `search.txt`. Next time, run it and show only what is new.
 6. If the person names a company that is not on the list, probe it.
+7. Tell the person they can open `viewer.html` in their browser to look through the saved roles themselves. They choose the job-board-miner folder, and nothing is sent anywhere.
